@@ -94,6 +94,7 @@ serve(async (req) => {
     const customerNames = Array.isArray(body.customerNames)
       ? body.customerNames.slice(0, 80).map((n: unknown) => String(n)).join(', ')
       : ''
+    const prevContext = body.context && typeof body.context === 'object' ? body.context : null
 
     if (!audioBase64) {
       return new Response(JSON.stringify({ error: 'Missing audio payload' }), {
@@ -111,9 +112,16 @@ serve(async (req) => {
       })
     }
 
-    const systemPrompt = `UdharPe Indian shop ledger parser (en/te/hi/ta + code-mixed). UI lang: ${language}. Customers: [${customerNames}].
-Return JSON only: {"status":"ready"|"unclear","transcript":"","clarification_prompt":"","action":"give_udhar"|"receive_jama"|null,"customer_name":null,"amount":null,"note":null,"confidence":0.9}
-Rules: give_udhar=credit given; receive_jama=payment received. If silent/noisy/missing amount or action, set status="unclear" with short clarification_prompt in '${language}'. Match closest customer name if clear.`
+    const contextHint = prevContext
+      ? ` Prior partial context: ${JSON.stringify(prevContext)}. Merge new audio with it.`
+      : ''
+
+    const systemPrompt = `UdharPe Indian shop voice assistant (en/te/hi/ta + code-mixed). UI lang: ${language}. Customers: [${customerNames}].${contextHint}
+Return JSON only: {"intent":"give_udhar"|"receive_jama"|"check_balance"|"unclear","status":"ready"|"needs_info"|"unclear","missing_field":"amount"|"customer_name"|"action"|null,"transcript":"","follow_up_prompt":"","action":"give_udhar"|"receive_jama"|null,"customer_name":null,"amount":null,"note":null}
+Rules:
+- check_balance: user asks how much someone owes or total shop balance (status="ready").
+- give_udhar/receive_jama: if BOTH action and positive amount are known (from audio or prior context), set status="ready". If only 1 piece is missing (e.g. amount or customer_name or action), set status="needs_info", missing_field, and a short natural follow_up_prompt in '${language}' asking for the missing piece.
+- If silent/unintelligible, set intent="unclear", status="unclear", and short follow_up_prompt in '${language}'.`
 
     const requestBody = JSON.stringify({
       contents: [
@@ -225,24 +233,35 @@ Rules: give_udhar=credit given; receive_jama=payment received. If silent/noisy/m
       }
     }
 
-    const finalStatus = parsed.status === 'ready' ? 'ready' : 'unclear'
+    const intent =
+      parsed.intent === 'give_udhar' ||
+      parsed.intent === 'receive_jama' ||
+      parsed.intent === 'check_balance'
+        ? parsed.intent
+        : 'unclear'
 
-    // Best-effort persistent usage log (non-blocking)
-    supabaseUser.from('voice_usage_logs').insert([{
-      user_id: user.id,
-      language,
-      status: finalStatus,
-    }]).then(() => {}, () => {})
+    const status =
+      parsed.status === 'ready' || parsed.status === 'needs_info'
+        ? parsed.status
+        : 'unclear'
+
+    const action =
+      parsed.action === 'give_udhar' || parsed.action === 'receive_jama'
+        ? parsed.action
+        : intent === 'give_udhar' || intent === 'receive_jama'
+          ? intent
+          : null
 
     return new Response(JSON.stringify({
-      status: finalStatus,
+      intent,
+      status,
+      missing_field: typeof parsed.missing_field === 'string' ? parsed.missing_field : null,
       transcript: typeof parsed.transcript === 'string' ? parsed.transcript : '',
-      clarification_prompt: typeof parsed.clarification_prompt === 'string' ? parsed.clarification_prompt : '',
-      action: parsed.action === 'give_udhar' || parsed.action === 'receive_jama' ? parsed.action : null,
+      follow_up_prompt: typeof parsed.follow_up_prompt === 'string' ? parsed.follow_up_prompt : '',
+      action,
       customer_name: typeof parsed.customer_name === 'string' ? parsed.customer_name : null,
       amount: typeof parsed.amount === 'number' && parsed.amount > 0 ? Math.round(parsed.amount * 100) / 100 : null,
       note: typeof parsed.note === 'string' ? parsed.note : null,
-      confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0,
     }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

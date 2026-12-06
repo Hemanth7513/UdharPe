@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mic, Square, Volume2, VolumeX, RotateCcw, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mic, Square, Volume2, VolumeX, RotateCcw, CheckCircle2, AlertCircle, MessageSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from './Modal';
 import { supabase } from '../lib/supabase';
@@ -34,12 +34,14 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
   const lang = i18n.language || 'en';
   const prompts = getVoicePrompts(lang);
 
-  const [stage, setStage] = useState('idle'); // idle | recording | processing | unclear | confirm
+  const [stage, setStage] = useState('idle'); // idle | recording | processing | needs_info | balance | unclear | confirm
   const [secondsLeft, setSecondsLeft] = useState(MAX_VOICE_SECONDS);
   const [voiceReadback, setVoiceReadback] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [unclearMessage, setUnclearMessage] = useState('');
+  const [followUpPrompt, setFollowUpPrompt] = useState('');
   const [transcript, setTranscript] = useState('');
+  const [balanceResult, setBalanceResult] = useState(null);
 
   // Editable confirmation draft
   const [action, setAction] = useState('give_udhar');
@@ -49,12 +51,15 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const partialContextRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
   const recordStartedAtRef = useRef(0);
   const isMountedRef = useRef(true);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
 
   const cleanupRecording = useCallback(() => {
     if (timerRef.current) {
@@ -98,9 +103,12 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       return;
     }
 
+    partialContextRef.current = null;
     setStage('idle');
     setUnclearMessage('');
+    setFollowUpPrompt('');
     setTranscript('');
+    setBalanceResult(null);
     setCandidates([]);
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
@@ -117,72 +125,10 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
     });
   }, [isOpen, cleanupRecording]);
 
-  const processAudioBlob = async (blob, mimeType) => {
-    setStage('processing');
-    try {
-      const audioBase64 = await blobToBase64(blob);
-      const { data, error } = await supabase.functions.invoke('voice-to-bill', {
-        body: {
-          audioBase64,
-          mimeType,
-          language: lang,
-          customerNames: customers.map((c) => c.name),
-        },
-      });
-
-      if (!isMountedRef.current) return;
-      if (error) {
-        let serverMsg = '';
-        try {
-          if (error.context) {
-            const rawText = await error.context.text();
-            try {
-              const errBody = JSON.parse(rawText);
-              serverMsg = errBody?.error || errBody?.message || rawText;
-            } catch {
-              serverMsg = rawText;
-            }
-          }
-        } catch {
-          // Ignore unreadable error body
-        }
-        throw new Error(serverMsg || error.message || 'Voice service unavailable');
-      }
-      if (data?.error) throw new Error(data.error);
-
-      setTranscript(data.transcript || '');
-
-      if (data.status !== 'ready' || !data.action || !data.amount) {
-        const msg = data.clarification_prompt || prompts.repeatDefault;
-        setUnclearMessage(msg);
-        setStage('unclear');
-        if (voiceReadback) speakVoicePrompt(msg, lang);
-        return;
-      }
-
-      const match = matchCustomerCandidates(customers, data.customer_name);
-      const matchedId = match.exact?.id || (match.candidates.length === 1 ? match.candidates[0].id : '');
-
-      setAction(data.action);
-      setCustomerId(matchedId);
-      setCandidates(match.candidates);
-      setAmount(String(data.amount));
-      setNote(data.note || '');
-      setStage('confirm');
-
-      if (voiceReadback) {
-        const spokenCustomer = match.exact?.name || data.customer_name || '';
-        const actionLabel = data.action === 'give_udhar' ? prompts.giveUdhar : prompts.receiveJama;
-        speakVoicePrompt(`${spokenCustomer} ${actionLabel} ₹${data.amount}`, lang);
-      }
-    } catch (err) {
-      if (!isMountedRef.current) return;
-      setUnclearMessage(err.message || prompts.repeatDefault);
-      setStage('unclear');
+  const startRecording = useCallback(async ({ keepContext = false } = {}) => {
+    if (!keepContext) {
+      partialContextRef.current = null;
     }
-  };
-
-  const startRecording = async () => {
     const support = checkVoiceSupport();
     if (!support.supported) {
       setUnclearMessage(prompts.unsupported);
@@ -215,7 +161,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
       };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const durationMs = Date.now() - recordStartedAtRef.current;
         const blob = new Blob(chunksRef.current, { type: actualMime });
         cleanupRecording();
@@ -226,7 +172,118 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
           setStage('unclear');
           return;
         }
-        processAudioBlob(blob, actualMime);
+
+        setStage('processing');
+        try {
+          const audioBase64 = await blobToBase64(blob);
+          const { data, error } = await supabase.functions.invoke('voice-to-bill', {
+            body: {
+              audioBase64,
+              mimeType: actualMime,
+              language: lang,
+              customerNames: customers.map((c) => c.name),
+              context: partialContextRef.current,
+            },
+          });
+
+          if (!isMountedRef.current) return;
+          if (error) {
+            let serverMsg = '';
+            try {
+              if (error.context) {
+                const rawText = await error.context.text();
+                try {
+                  const errBody = JSON.parse(rawText);
+                  serverMsg = errBody?.error || errBody?.message || rawText;
+                } catch {
+                  serverMsg = rawText;
+                }
+              }
+            } catch {
+              // Ignore unreadable error body
+            }
+            throw new Error(serverMsg || error.message || 'Voice service unavailable');
+          }
+          if (data?.error) throw new Error(data.error);
+
+          setTranscript(data.transcript || '');
+
+          // 1. Voice Balance Query
+          if (data.intent === 'check_balance') {
+            partialContextRef.current = null;
+            if (data.customer_name) {
+              const match = matchCustomerCandidates(customers, data.customer_name);
+              const matched = match.exact || (match.candidates.length === 1 ? match.candidates[0] : null);
+              if (matched) {
+                const amtText = `₹${Number(matched.total_outstanding || 0).toLocaleString('en-IN')}`;
+                const spoken = prompts.balanceAnswer(matched.name, amtText);
+                setBalanceResult({ customer: matched, amountText: amtText, text: spoken });
+                setStage('balance');
+                if (voiceReadback) speakVoicePrompt(spoken, lang);
+                return;
+              }
+            }
+            const totalShop = customers.reduce((sum, c) => sum + Number(c.total_outstanding || 0), 0);
+            const totalText = `₹${totalShop.toLocaleString('en-IN')}`;
+            const spokenTotal = prompts.totalBalanceAnswer(totalText);
+            setBalanceResult({ customer: null, amountText: totalText, text: spokenTotal });
+            setStage('balance');
+            if (voiceReadback) speakVoicePrompt(spokenTotal, lang);
+            return;
+          }
+
+          // 2. Guided Multi-Turn Follow-Up when a field is missing
+          if (data.status === 'needs_info') {
+            partialContextRef.current = {
+              action: data.action || null,
+              customer_name: data.customer_name || null,
+              amount: data.amount || null,
+              note: data.note || null,
+            };
+            const question = data.follow_up_prompt || prompts.repeatDefault;
+            setFollowUpPrompt(question);
+            setStage('needs_info');
+            if (voiceReadback) {
+              speakVoicePrompt(question, lang, () => {
+                if (isMountedRef.current && isOpenRef.current) {
+                  startRecording({ keepContext: true });
+                }
+              });
+            }
+            return;
+          }
+
+          // 3. Unclear / silent
+          if (data.status !== 'ready' || !data.action || !data.amount) {
+            const msg = data.follow_up_prompt || prompts.repeatDefault;
+            setUnclearMessage(msg);
+            setStage('unclear');
+            if (voiceReadback) speakVoicePrompt(msg, lang);
+            return;
+          }
+
+          // 4. Ready for Confirmation Card
+          partialContextRef.current = null;
+          const match = matchCustomerCandidates(customers, data.customer_name);
+          const matchedId = match.exact?.id || (match.candidates.length === 1 ? match.candidates[0].id : '');
+
+          setAction(data.action);
+          setCustomerId(matchedId);
+          setCandidates(match.candidates);
+          setAmount(String(data.amount));
+          setNote(data.note || '');
+          setStage('confirm');
+
+          if (voiceReadback) {
+            const spokenCustomer = match.exact?.name || data.customer_name || '';
+            const actionLabel = data.action === 'give_udhar' ? prompts.giveUdhar : prompts.receiveJama;
+            speakVoicePrompt(`${spokenCustomer} ${actionLabel} ₹${data.amount}`, lang);
+          }
+        } catch (err) {
+          if (!isMountedRef.current) return;
+          setUnclearMessage(err.message || prompts.repeatDefault);
+          setStage('unclear');
+        }
       };
 
       recorder.start();
@@ -250,7 +307,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       setUnclearMessage(isDenied ? prompts.micDenied : prompts.unsupported);
       setStage('unclear');
     }
-  };
+  }, [cleanupRecording, customers, lang, prompts, voiceReadback]);
 
   const stopRecording = () => {
     if (mediaRecorderRef.current?.state === 'recording') {
@@ -333,7 +390,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
           <div className="flex flex-col items-center text-center py-4 space-y-4">
             <button
               type="button"
-              onClick={stage === 'recording' ? stopRecording : startRecording}
+              onClick={stage === 'recording' ? stopRecording : () => startRecording({ keepContext: Boolean(partialContextRef.current) })}
               className={`w-24 h-24 rounded-full flex items-center justify-center text-white shadow-md transition-transform active:scale-95 ${
                 stage === 'recording' ? 'bg-red-600 animate-pulse' : 'bg-zinc-900 hover:bg-zinc-800'
               }`}
@@ -376,6 +433,87 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
           </div>
         )}
 
+        {stage === 'needs_info' && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-zinc-300 bg-zinc-50 p-4 flex items-start gap-3 text-sm text-zinc-900">
+              <MessageSquare size={18} className="shrink-0 mt-0.5 text-zinc-700" />
+              <div className="space-y-1">
+                <p className="font-semibold">{followUpPrompt}</p>
+                {transcript && <p className="text-xs text-zinc-500">Heard: &ldquo;{transcript}&rdquo;</p>}
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => startRecording({ keepContext: true })}
+                className="btn-primary flex-1 inline-flex items-center justify-center gap-2"
+              >
+                <Mic size={16} /> Answer Now
+              </button>
+              <button
+                type="button"
+                onClick={() => startRecording({ keepContext: false })}
+                className="btn-solid flex-1 inline-flex items-center justify-center gap-2"
+              >
+                <RotateCcw size={15} /> Start Over
+              </button>
+            </div>
+          </div>
+        )}
+
+        {stage === 'balance' && balanceResult && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-center space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
+                {balanceResult.customer ? balanceResult.customer.name : 'All Customers'}
+              </p>
+              <p className="text-3xl font-display font-bold text-zinc-900 tabular-nums">
+                {balanceResult.amountText}
+              </p>
+              <p className="text-xs text-emerald-900">{balanceResult.text}</p>
+            </div>
+            <div className="flex gap-2.5">
+              {balanceResult.customer && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAction('give_udhar');
+                      setCustomerId(balanceResult.customer.id);
+                      setAmount('');
+                      setNote('');
+                      setStage('confirm');
+                    }}
+                    className="btn-solid flex-1 text-xs"
+                  >
+                    + {prompts.giveUdhar}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAction('receive_jama');
+                      setCustomerId(balanceResult.customer.id);
+                      setAmount('');
+                      setNote('');
+                      setStage('confirm');
+                    }}
+                    className="btn-solid flex-1 text-xs"
+                  >
+                    - {prompts.receiveJama}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => startRecording({ keepContext: false })}
+                className="btn-primary flex-1 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <Mic size={14} /> {prompts.askAnotherBtn}
+              </button>
+            </div>
+          </div>
+        )}
+
         {stage === 'unclear' && (
           <div className="space-y-4">
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 flex items-start gap-3 text-sm text-amber-900">
@@ -388,7 +526,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={startRecording}
+                onClick={() => startRecording({ keepContext: false })}
                 className="btn-primary flex-1 inline-flex items-center justify-center gap-2"
               >
                 <RotateCcw size={16} /> {prompts.speakAgainBtn}
@@ -510,7 +648,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
             <div className="flex gap-3 pt-2">
               <button
                 type="button"
-                onClick={startRecording}
+                onClick={() => startRecording({ keepContext: false })}
                 className="btn-solid flex-1 inline-flex items-center justify-center gap-1.5"
               >
                 <RotateCcw size={15} /> {prompts.speakAgainBtn}

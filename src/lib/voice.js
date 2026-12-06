@@ -18,6 +18,9 @@ export const VOICE_PROMPTS = {
     confirmBtn: 'Confirm Transaction',
     speakAgainBtn: 'Speak Again',
     manualFallback: 'Enter Manually',
+    askAnotherBtn: 'Ask Another',
+    balanceAnswer: (name, amt) => `${name} owes ${amt}.`,
+    totalBalanceAnswer: (amt) => `Total shop outstanding is ${amt}.`,
     speechLocale: 'en-IN',
   },
   te: {
@@ -36,6 +39,9 @@ export const VOICE_PROMPTS = {
     confirmBtn: 'నిర్ధారించండి',
     speakAgainBtn: 'మళ్ళీ చెప్పండి',
     manualFallback: 'మాన్యువల్‌గా నమోదు చేయండి',
+    askAnotherBtn: 'మరో ప్రశ్న అడగండి',
+    balanceAnswer: (name, amt) => `${name} బాకీ ${amt}.`,
+    totalBalanceAnswer: (amt) => `మొత్తం షాపు బాకీ ${amt}.`,
     speechLocale: 'te-IN',
   },
   hi: {
@@ -54,6 +60,9 @@ export const VOICE_PROMPTS = {
     confirmBtn: 'पुष्टि करें',
     speakAgainBtn: 'दोबारा बोलें',
     manualFallback: 'मैन्युअल दर्ज करें',
+    askAnotherBtn: 'दूसरा सवाल पूछें',
+    balanceAnswer: (name, amt) => `${name} का बकाया ${amt} है।`,
+    totalBalanceAnswer: (amt) => `कुल दुकान का बकाया ${amt} है।`,
     speechLocale: 'hi-IN',
   },
   ta: {
@@ -72,6 +81,9 @@ export const VOICE_PROMPTS = {
     confirmBtn: 'உறுதிப்படுத்து',
     speakAgainBtn: 'மீண்டும் பேசுங்கள்',
     manualFallback: 'கைமுறையாக உள்ளிடவும்',
+    askAnotherBtn: 'மற்றொன்று கேளுங்கள்',
+    balanceAnswer: (name, amt) => `${name} நிலுவை ${amt}.`,
+    totalBalanceAnswer: (amt) => `மொத்த கடை நிலுவை ${amt}.`,
     speechLocale: 'ta-IN',
   },
 };
@@ -134,15 +146,28 @@ export function matchCustomerCandidates(customers, spokenName) {
   return { exact: null, candidates: partialMatches.slice(0, 5) };
 }
 
-export function speakVoicePrompt(text, lang = 'en') {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+export function speakVoicePrompt(text, lang = 'en', onEnd = null) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) {
+    onEnd?.();
+    return;
+  }
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = getVoicePrompts(lang).speechLocale;
-    utterance.rate = 0.95;
+    utterance.rate = 0.98;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      onEnd?.();
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    // Safety timeout in case mobile WebView never fires onend
+    setTimeout(finish, 4500);
     window.speechSynthesis.speak(utterance);
   } catch {
-    // Ignore TTS failures on unsupported devices
+    onEnd?.();
   }
 }
