@@ -7,6 +7,7 @@ import { isSuperAdminUser } from './lib/admin';
 // Eagerly loaded core auth/layout to prevent chunk-mismatch errors on logout
 import Auth from './pages/Auth';
 import AuthLayout from './components/AuthLayout';
+import AppLockGate from './components/AppLockGate';
 import OfflineScreen from './components/OfflineScreen';
 
 // Lazy loaded pages
@@ -47,6 +48,16 @@ function App() {
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovering(true);
       }
+      if (event === 'SIGNED_OUT') {
+        try {
+          sessionStorage.clear();
+          if (typeof window !== 'undefined' && 'caches' in window) {
+            window.caches.keys().then((keys) => keys.forEach((k) => window.caches.delete(k)));
+          }
+        } catch {
+          // Ignore storage cleanup errors
+        }
+      }
     });
 
     return () => subscription.unsubscribe();
@@ -77,7 +88,7 @@ function App() {
             
             {/* Protected Routes inside AuthLayout */}
             {session && (
-              <Route element={<AuthLayout />}>
+              <Route element={<AppLockGate userId={session.user.id}><AuthLayout /></AppLockGate>}>
                 <Route 
                   path="/dashboard" 
                   element={isSuperAdminUser(session.user) ? <Navigate to="/admin" replace /> : <Dashboard />} 

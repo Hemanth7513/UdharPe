@@ -7,6 +7,7 @@ import { isSuperAdminUser } from '../lib/admin';
 import { Settings as SettingsIcon, LogOut, User, Mail, Briefcase, Edit2, Save, X, ShieldCheck, Globe, Calendar, Download, RotateCw, Lock, Eye, EyeOff, Activity, ShieldAlert, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import LanguageSelector from '../components/LanguageSelector';
+import SecurityControlsCard from '../components/SecurityControlsCard';
 import { getMerchantPrefs, saveMerchantPrefs } from '../lib/preferences';
 import { exportCsv } from '../lib/csv';
 
@@ -823,6 +824,7 @@ export default function Settings() {
               </button>
             </form>
           </section>
+          <SecurityControlsCard />
         </div>
       </div>
       )}

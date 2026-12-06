@@ -21,7 +21,11 @@ jobs:
         cache: 'npm'
 
     - name: Install dependencies
-      run: npm install
+      run: npm ci
+
+    - name: Security Audit (Dependencies)
+      run: npm audit --audit-level=high
+      continue-on-error: true
 
     - name: Run Oxlint
       run: npx oxlint

@@ -3,10 +3,11 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
-import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight, Mic } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import AnimatedCurrency from '../components/AnimatedCurrency';
 import { Tilt3DCard } from '../components/FramerComponents';
+import VoiceToBillModal from '../components/VoiceToBillModal';
 import { getIntlLocale } from '../i18n';
 
 export default function Dashboard() {
@@ -22,6 +23,7 @@ export default function Dashboard() {
   const [firmName, setFirmName] = useState('Your Business');
   const [ownerName, setOwnerName] = useState('');
   const [customerCount, setCustomerCount] = useState(0);
+  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -186,13 +188,28 @@ export default function Dashboard() {
           <p className="text-zinc-600 mt-0.5 text-[15px]">{firmName} · {t('dashboard.subtitle')}</p>
         </div>
 
-        <button
-          onClick={() => navigate('/billing')}
-          className="btn-primary py-2.5 px-5 text-[14px] self-start sm:self-auto"
-        >
-          <Plus size={16} /> {t('nav.raiseBill')}
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setIsVoiceOpen(true)}
+            className="btn-solid py-2.5 px-4 text-[14px] inline-flex items-center gap-1.5"
+          >
+            <Mic size={16} /> Voice Bill
+          </button>
+          <button
+            onClick={() => navigate('/billing')}
+            className="btn-primary py-2.5 px-5 text-[14px]"
+          >
+            <Plus size={16} /> {t('nav.raiseBill')}
+          </button>
+        </div>
       </header>
+
+      <VoiceToBillModal
+        isOpen={isVoiceOpen}
+        onClose={() => setIsVoiceOpen(false)}
+        onSuccess={fetchDashboardData}
+      />
 
       {/* Balanced 12-Column Architectural Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
