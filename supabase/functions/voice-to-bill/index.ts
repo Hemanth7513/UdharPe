@@ -78,9 +78,28 @@ serve(async (req) => {
       })
     }
 
-    if (isRateLimited(user.id)) {
+    const language = SUPPORTED_LANGUAGES.has(body.language) ? body.language : 'en'
+
+    // Persistent 1-RPC rate limit (20 / 10min, 150 / 24h) with in-memory fallback
+    let allowed = true
+    try {
+      const { data: rpcAllowed, error: rpcErr } = await supabaseUser.rpc('check_and_log_voice_usage', {
+        p_language: language,
+        p_max_10m: 20,
+        p_max_day: 150,
+      })
+      if (!rpcErr && typeof rpcAllowed === 'boolean') {
+        allowed = rpcAllowed
+      } else {
+        allowed = !isRateLimited(user.id)
+      }
+    } catch {
+      allowed = !isRateLimited(user.id)
+    }
+
+    if (!allowed) {
       return new Response(JSON.stringify({
-        error: 'Too many voice requests. Please wait a few minutes or use manual entry.',
+        error: 'Voice usage limit reached. Please wait a few minutes or use manual entry.',
       }), {
         status: 429,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -90,7 +109,6 @@ serve(async (req) => {
     const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64 : ''
     const rawMime = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : 'audio/webm'
     const mimeType = ALLOWED_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm'
-    const language = SUPPORTED_LANGUAGES.has(body.language) ? body.language : 'en'
     const customerNames = Array.isArray(body.customerNames)
       ? body.customerNames.slice(0, 80).map((n: unknown) => String(n)).join(', ')
       : ''

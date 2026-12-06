@@ -95,3 +95,45 @@ DROP TRIGGER IF EXISTS trg_settlements_audit_chain ON public.settlements;
 CREATE TRIGGER trg_settlements_audit_chain
   AFTER INSERT ON public.settlements
   FOR EACH ROW EXECUTE FUNCTION public.append_ledger_audit_chain();
+
+-- 3) Single-query persistent rate limit + usage log for Voice-to-Bill
+CREATE OR REPLACE FUNCTION public.check_and_log_voice_usage(
+  p_language text DEFAULT 'en',
+  p_max_10m int DEFAULT 20,
+  p_max_day int DEFAULT 150
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_count_10m int;
+  v_count_day int;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT
+    COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '10 minutes'),
+    COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')
+  INTO v_count_10m, v_count_day
+  FROM public.voice_usage_logs
+  WHERE user_id = v_uid
+    AND created_at >= NOW() - INTERVAL '24 hours';
+
+  IF v_count_10m >= p_max_10m OR v_count_day >= p_max_day THEN
+    RETURN FALSE;
+  END IF;
+
+  INSERT INTO public.voice_usage_logs (user_id, language, status)
+  VALUES (v_uid, COALESCE(NULLIF(p_language, ''), 'en'), 'ready');
+
+  RETURN TRUE;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.check_and_log_voice_usage(text, int, int) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_and_log_voice_usage(text, int, int) TO authenticated;
