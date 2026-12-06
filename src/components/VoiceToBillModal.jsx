@@ -134,12 +134,17 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       if (error) {
         let serverMsg = '';
         try {
-          if (error.context && typeof error.context.json === 'function') {
-            const errBody = await error.context.json();
-            serverMsg = errBody?.error || '';
+          if (error.context) {
+            const rawText = await error.context.text();
+            try {
+              const errBody = JSON.parse(rawText);
+              serverMsg = errBody?.error || errBody?.message || rawText;
+            } catch {
+              serverMsg = rawText;
+            }
           }
         } catch {
-          // Ignore non-JSON error body
+          // Ignore unreadable error body
         }
         throw new Error(serverMsg || error.message || 'Voice service unavailable');
       }

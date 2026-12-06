@@ -1,11 +1,14 @@
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
 export default function Modal({ isOpen, onClose, title, children }) {
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -20,9 +23,9 @@ export default function Modal({ isOpen, onClose, title, children }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 10 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative w-full max-w-md z-10"
+            className="relative w-full max-w-md z-10 my-auto"
           >
-            <div className="bg-white rounded-lg shadow-elevated p-6 sm:p-7 border border-zinc-300">
+            <div className="bg-white rounded-lg shadow-elevated p-6 sm:p-7 border border-zinc-300 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center pb-4 mb-5 border-b border-zinc-200">
                 <h2 className="text-xl font-display font-bold text-zinc-900 tracking-tight">{title}</h2>
                 <button
@@ -39,6 +42,7 @@ export default function Modal({ isOpen, onClose, title, children }) {
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

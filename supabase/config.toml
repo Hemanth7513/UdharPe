@@ -22,5 +22,5 @@ entrypoint = "./functions/send-reminders/index.ts"
 
 [functions.voice-to-bill]
 enabled = true
-verify_jwt = true
+verify_jwt = false
 entrypoint = "./functions/voice-to-bill/index.ts"
