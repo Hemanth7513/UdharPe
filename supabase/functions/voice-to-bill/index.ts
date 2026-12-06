@@ -173,50 +173,55 @@ Rules:
       cachedWorkingModel = primaryModel
     }
 
-    // If model name 404s on this API key/tier, discover available audio-capable Flash models dynamically
-    if (geminiRes.status === 404) {
-      const modelsRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(GEMINI_API_KEY)}`
-      )
-      if (modelsRes.ok) {
-        const modelsJson = await modelsRes.json()
-        const candidates = (modelsJson.models || [])
-          .filter(
-            (m: { name?: string; supportedGenerationMethods?: string[] }) => {
-              const name = (m.name || '').toLowerCase()
-              return (
-                name.includes('flash') &&
-                !name.includes('tts') &&
-                !name.includes('image') &&
-                !name.includes('embedding') &&
-                Array.isArray(m.supportedGenerationMethods) &&
-                m.supportedGenerationMethods.includes('generateContent')
-              )
+    // Fail over across audio-capable Flash models on 404, 429, or 503 spikes
+    if (geminiRes.status === 404 || geminiRes.status === 429 || geminiRes.status === 503) {
+      const quickFallbacks = ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite']
+        .filter((m) => m !== primaryModel)
+
+      for (const fallbackModel of quickFallbacks) {
+        const attempt = await callGeminiModel(fallbackModel)
+        geminiRes = attempt
+        if (attempt.ok) {
+          cachedWorkingModel = fallbackModel
+          break
+        }
+        if (attempt.status !== 404 && attempt.status !== 429 && attempt.status !== 503) {
+          break
+        }
+      }
+
+      if (geminiRes.status === 404) {
+        const modelsRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(GEMINI_API_KEY)}`
+        )
+        if (modelsRes.ok) {
+          const modelsJson = await modelsRes.json()
+          const candidates = (modelsJson.models || [])
+            .filter(
+              (m: { name?: string; supportedGenerationMethods?: string[] }) => {
+                const name = (m.name || '').toLowerCase()
+                return (
+                  name.includes('flash') &&
+                  !name.includes('tts') &&
+                  !name.includes('image') &&
+                  !name.includes('embedding') &&
+                  Array.isArray(m.supportedGenerationMethods) &&
+                  m.supportedGenerationMethods.includes('generateContent')
+                )
+              }
+            )
+            .map((m: { name: string }) => m.name.replace(/^models\//, ''))
+
+          for (const modelName of candidates.slice(0, 4)) {
+            const attempt = await callGeminiModel(modelName)
+            geminiRes = attempt
+            if (attempt.ok) {
+              cachedWorkingModel = modelName
+              break
             }
-          )
-          .map((m: { name: string }) => m.name.replace(/^models\//, ''))
-
-        const preferredOrder = [
-          'gemini-2.0-flash',
-          'gemini-2.5-flash-lite',
-          'gemini-2.0-flash-lite',
-          'gemini-flash-latest',
-          'gemini-2.5-flash',
-        ]
-        const sorted = [
-          ...preferredOrder.filter((p) => candidates.includes(p)),
-          ...candidates.filter((c: string) => !preferredOrder.includes(c)),
-        ]
-
-        for (const modelName of sorted.slice(0, 4)) {
-          const attempt = await callGeminiModel(modelName)
-          geminiRes = attempt
-          if (attempt.ok) {
-            cachedWorkingModel = modelName
-            break
-          }
-          if (attempt.status !== 404 && attempt.status !== 400) {
-            break
+            if (attempt.status !== 404 && attempt.status !== 400 && attempt.status !== 429 && attempt.status !== 503) {
+              break
+            }
           }
         }
       }
