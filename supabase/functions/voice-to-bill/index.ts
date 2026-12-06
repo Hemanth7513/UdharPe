@@ -9,8 +9,9 @@ const RATE_LIMIT_MAX_REQUESTS = 20
 const SUPPORTED_LANGUAGES = new Set(['en', 'te', 'hi', 'ta'])
 const ALLOWED_MIME_TYPES = new Set(['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'audio/aac'])
 
-// Lightweight per-isolate sliding window rate limit (no extra DB table required)
+// Lightweight per-isolate sliding window rate limit & working model cache
 const userRequestTimestamps = new Map<string, number[]>()
+let cachedWorkingModel: string | null = null
 
 function isRateLimited(userId: string): boolean {
   const now = Date.now()
@@ -173,7 +174,11 @@ Rules:
         }
       )
 
-    let geminiRes = await callGeminiModel('gemini-2.5-flash')
+    const primaryModel = cachedWorkingModel || 'gemini-2.0-flash'
+    let geminiRes = await callGeminiModel(primaryModel)
+    if (geminiRes.ok) {
+      cachedWorkingModel = primaryModel
+    }
 
     // If model name 404s on this API key/tier, discover available audio-capable Flash models dynamically
     if (geminiRes.status === 404) {
@@ -198,13 +203,12 @@ Rules:
           )
           .map((m: { name: string }) => m.name.replace(/^models\//, ''))
 
-        // Prefer standard general-purpose Flash models first
         const preferredOrder = [
-          'gemini-2.5-flash',
-          'gemini-2.5-flash-lite',
           'gemini-2.0-flash',
+          'gemini-2.5-flash-lite',
           'gemini-2.0-flash-lite',
           'gemini-flash-latest',
+          'gemini-2.5-flash',
         ]
         const sorted = [
           ...preferredOrder.filter((p) => candidates.includes(p)),
@@ -214,7 +218,11 @@ Rules:
         for (const modelName of sorted.slice(0, 4)) {
           const attempt = await callGeminiModel(modelName)
           geminiRes = attempt
-          if (attempt.ok || (attempt.status !== 404 && attempt.status !== 400)) {
+          if (attempt.ok) {
+            cachedWorkingModel = modelName
+            break
+          }
+          if (attempt.status !== 404 && attempt.status !== 400) {
             break
           }
         }

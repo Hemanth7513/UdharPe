@@ -51,7 +51,7 @@ CREATE OR REPLACE FUNCTION public.append_ledger_audit_chain()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_entity_type text;
@@ -68,7 +68,7 @@ BEGIN
     v_payload := NEW.business_id::text || '|' || NEW.customer_id::text || '|' || NEW.id::text || '|' || NEW.amount_paid::text || '|' || NEW.created_at::text;
   END IF;
 
-  v_payload_hash := encode(digest(v_payload, 'sha256'), 'hex');
+  v_payload_hash := encode(digest(convert_to(v_payload, 'UTF8'), 'sha256'), 'hex');
 
   SELECT row_hash INTO v_prev_hash
   FROM public.ledger_audit_chain
@@ -77,7 +77,7 @@ BEGIN
   LIMIT 1;
 
   v_prev_hash := COALESCE(v_prev_hash, repeat('0', 64));
-  v_row_hash := encode(digest(v_prev_hash || '|' || v_entity_type || '|' || v_payload_hash, 'sha256'), 'hex');
+  v_row_hash := encode(digest(convert_to(v_prev_hash || '|' || v_entity_type || '|' || v_payload_hash, 'UTF8'), 'sha256'), 'hex');
 
   INSERT INTO public.ledger_audit_chain (business_id, entity_type, entity_id, payload_hash, prev_hash, row_hash)
   VALUES (NEW.business_id, v_entity_type, NEW.id, v_payload_hash, v_prev_hash, v_row_hash);

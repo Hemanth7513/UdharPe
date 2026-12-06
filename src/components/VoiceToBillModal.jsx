@@ -464,7 +464,7 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
                 <option value="">Select customer...</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} (₹{Number(c.total_outstanding || 0).toLocaleString('en-IN')})
+                    {c.name} (Due: ₹{Number(c.total_outstanding || 0).toLocaleString('en-IN')})
                   </option>
                 ))}
               </select>
