@@ -67,7 +67,10 @@ serve(async (req) => {
     )
 
     const token = authHeader.replace('Bearer ', '')
-    const { data: { user }, error: userErr } = await supabaseUser.auth.getUser(token)
+    const [{ data: { user }, error: userErr }, body] = await Promise.all([
+      supabaseUser.auth.getUser(token),
+      req.json(),
+    ])
     if (userErr || !user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
@@ -75,23 +78,7 @@ serve(async (req) => {
       })
     }
 
-    // Persistent DB rate limit when voice_usage_logs exists, with in-memory fallback
-    let dbRateLimited = false
-    try {
-      const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS).toISOString()
-      const { count, error: countErr } = await supabaseUser
-        .from('voice_usage_logs')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', user.id)
-        .gte('created_at', windowStart)
-      if (!countErr && typeof count === 'number' && count >= RATE_LIMIT_MAX_REQUESTS) {
-        dbRateLimited = true
-      }
-    } catch {
-      // Table may not be migrated yet; fall through to in-memory check
-    }
-
-    if (dbRateLimited || isRateLimited(user.id)) {
+    if (isRateLimited(user.id)) {
       return new Response(JSON.stringify({
         error: 'Too many voice requests. Please wait a few minutes or use manual entry.',
       }), {
@@ -100,13 +87,12 @@ serve(async (req) => {
       })
     }
 
-    const body = await req.json()
     const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64 : ''
     const rawMime = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : 'audio/webm'
     const mimeType = ALLOWED_MIME_TYPES.has(rawMime) ? rawMime : 'audio/webm'
     const language = SUPPORTED_LANGUAGES.has(body.language) ? body.language : 'en'
     const customerNames = Array.isArray(body.customerNames)
-      ? body.customerNames.slice(0, 200).map((n: unknown) => String(n)).join(', ')
+      ? body.customerNames.slice(0, 80).map((n: unknown) => String(n)).join(', ')
       : ''
 
     if (!audioBase64) {
@@ -125,29 +111,9 @@ serve(async (req) => {
       })
     }
 
-    const systemPrompt = `You are a multilingual Indian shopkeeper ledger assistant for UdharPe.
-The merchant speaks in English, Telugu, Hindi, or Tamil (often code-mixed with English numbers or words like "udhar", "credit", "baaki", "jama", "payment", "received", "raayi", "kattu", "ledu", "vasool").
-Preferred UI language: ${language}.
-Known customer names for this shop: [${customerNames}].
-
-Extract the intended ledger transaction from the audio.
-Return ONLY valid JSON with these exact keys:
-{
-  "status": "ready" | "unclear",
-  "transcript": "brief transcript of what you heard",
-  "clarification_prompt": "if unclear, a short polite request to repeat in language '${language}', else empty string",
-  "action": "give_udhar" | "receive_jama" | null,
-  "customer_name": "matched or spoken customer name, or null",
-  "amount": number or null,
-  "note": "short optional item/note, or null",
-  "confidence": number between 0 and 1
-}
-
-Rules:
-- If the audio is silent, noisy, missing a clear positive amount, or missing whether it is credit (udhar) or payment (jama), set "status": "unclear" and provide "clarification_prompt" in '${language}'.
-- "give_udhar" means credit given / sale on credit / customer owes money.
-- "receive_jama" means payment received / cash or UPI collected from customer.
-- Match "customer_name" to the closest known customer name when clearly similar; otherwise return the spoken name.`
+    const systemPrompt = `UdharPe Indian shop ledger parser (en/te/hi/ta + code-mixed). UI lang: ${language}. Customers: [${customerNames}].
+Return JSON only: {"status":"ready"|"unclear","transcript":"","clarification_prompt":"","action":"give_udhar"|"receive_jama"|null,"customer_name":null,"amount":null,"note":null,"confidence":0.9}
+Rules: give_udhar=credit given; receive_jama=payment received. If silent/noisy/missing amount or action, set status="unclear" with short clarification_prompt in '${language}'. Match closest customer name if clear.`
 
     const requestBody = JSON.stringify({
       contents: [
@@ -160,7 +126,8 @@ Rules:
       ],
       generationConfig: {
         responseMimeType: 'application/json',
-        temperature: 0.1,
+        temperature: 0,
+        maxOutputTokens: 160,
       },
     })
 
@@ -174,7 +141,7 @@ Rules:
         }
       )
 
-    const primaryModel = cachedWorkingModel || 'gemini-2.0-flash'
+    const primaryModel = cachedWorkingModel || 'gemini-2.5-flash-lite'
     let geminiRes = await callGeminiModel(primaryModel)
     if (geminiRes.ok) {
       cachedWorkingModel = primaryModel

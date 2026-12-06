@@ -199,7 +199,15 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       streamRef.current = stream;
       chunksRef.current = [];
       const mimeType = pickSupportedAudioMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorderOptions = mimeType
+        ? { mimeType, audioBitsPerSecond: 24000 }
+        : { audioBitsPerSecond: 24000 };
+      let recorder;
+      try {
+        recorder = new MediaRecorder(stream, recorderOptions);
+      } catch {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      }
       const actualMime = recorder.mimeType || mimeType || 'audio/webm';
       mediaRecorderRef.current = recorder;
       recordStartedAtRef.current = Date.now();
