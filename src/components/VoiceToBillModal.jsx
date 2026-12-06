@@ -131,7 +131,18 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
       });
 
       if (!isMountedRef.current) return;
-      if (error) throw new Error(error.message || 'Voice service unavailable');
+      if (error) {
+        let serverMsg = '';
+        try {
+          if (error.context && typeof error.context.json === 'function') {
+            const errBody = await error.context.json();
+            serverMsg = errBody?.error || '';
+          }
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new Error(serverMsg || error.message || 'Voice service unavailable');
+      }
       if (data?.error) throw new Error(data.error);
 
       setTranscript(data.transcript || '');

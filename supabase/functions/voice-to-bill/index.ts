@@ -65,7 +65,8 @@ serve(async (req) => {
       }
     )
 
-    const { data: { user }, error: userErr } = await supabaseUser.auth.getUser()
+    const token = authHeader.replace('Bearer ', '')
+    const { data: { user }, error: userErr } = await supabaseUser.auth.getUser(token)
     if (userErr || !user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
@@ -173,7 +174,7 @@ Rules:
       const errText = await geminiRes.text()
       console.error('Gemini STT error:', geminiRes.status, errText)
       return new Response(JSON.stringify({
-        error: 'Voice service temporarily unavailable. Please use manual entry.',
+        error: `Voice service error (HTTP ${geminiRes.status}). Please check GEMINI_API_KEY or use manual entry.`,
       }), {
         status: 502,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
