@@ -148,33 +148,58 @@ Rules:
 - "receive_jama" means payment received / cash or UPI collected from customer.
 - Match "customer_name" to the closest known customer name when clearly similar; otherwise return the spoken name.`
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: systemPrompt },
-                { inlineData: { mimeType, data: audioBase64 } },
-              ],
-            },
+    const requestBody = JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: systemPrompt },
+            { inlineData: { mimeType, data: audioBase64 } },
           ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-          },
-        }),
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+      },
+    })
+
+    const callGeminiModel = (modelName: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+        }
+      )
+
+    let geminiRes = await callGeminiModel('gemini-2.5-flash')
+
+    // If model name 404s on this API key/tier, discover available generateContent Flash models dynamically
+    if (geminiRes.status === 404) {
+      const modelsRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(GEMINI_API_KEY)}`
+      )
+      if (modelsRes.ok) {
+        const modelsJson = await modelsRes.json()
+        const flashModel = (modelsJson.models || []).find(
+          (m: { name?: string; supportedGenerationMethods?: string[] }) =>
+            m.name?.includes('flash') &&
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes('generateContent')
+        )
+        if (flashModel?.name) {
+          const shortName = flashModel.name.replace(/^models\//, '')
+          geminiRes = await callGeminiModel(shortName)
+        }
       }
-    )
+    }
 
     if (!geminiRes.ok) {
       const errText = await geminiRes.text()
       console.error('Gemini STT error:', geminiRes.status, errText)
       return new Response(JSON.stringify({
-        error: `Voice service error (HTTP ${geminiRes.status}). Please check GEMINI_API_KEY or use manual entry.`,
+        error: `Voice service error (HTTP ${geminiRes.status}): ${errText.slice(0, 180)}`,
       }), {
         status: 502,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
