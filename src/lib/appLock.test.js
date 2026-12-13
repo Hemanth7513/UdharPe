@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setAppLockPin, verifyAppLockPin, hasAppLockPin, clearAppLockPin } from './appLock';
 
 describe('appLock', () => {
@@ -6,11 +6,15 @@ describe('appLock', () => {
 
   beforeEach(() => {
     store.clear();
-    globalThis.localStorage = {
+    vi.stubGlobal('localStorage', {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
       removeItem: (k) => store.delete(k),
-    };
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('stores salted SHA-256 hash and verifies 4-digit PIN', async () => {
