@@ -11,6 +11,7 @@ vi.mock('./supabase', () => ({
 import {
   newRequestId,
   validateMoneyAmount,
+  createCustomerWithOpeningBalance,
   createBill,
   recordPayment,
   reversePayment,
@@ -48,6 +49,26 @@ describe('ledger RPC wrappers', () => {
   beforeEach(() => {
     rpcMock.mockReset();
     rpcMock.mockResolvedValue({ data: { ok: true }, error: null });
+  });
+
+  it('calls create_customer_with_opening_balance atomically with request_id', async () => {
+    await createCustomerWithOpeningBalance({
+      name: 'Ramesh',
+      phone: '9876543210',
+      openingBalance: 80000,
+      requestId: 'req-open-1',
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith('create_customer_with_opening_balance', {
+      p_name: 'Ramesh',
+      p_phone: '9876543210',
+      p_email: null,
+      p_firm_name: null,
+      p_address: null,
+      p_gst_details: null,
+      p_opening_balance: 80000,
+      p_request_id: 'req-open-1',
+    });
   });
 
   it('calls create_bill with request_id and opening balance flag', async () => {
@@ -178,5 +199,24 @@ describe('FIFO allocation, idempotency, reversal, and reconciliation invariant',
     expect(customerOutstanding).toBe(1500);
     expect(sumRemaining()).toBe(customerOutstanding);
     expect(bills.map((b) => b.remaining)).toEqual([500, 700, 300]);
+  });
+
+  it('blocks reversal of legacy payment with missing allocations without changing balances', () => {
+    const customerOutstanding = 500;
+    const legacySettlement = { id: 's-legacy', amount: 500, billId: null };
+    const allocations = [];
+    const reversals = new Set();
+
+    const reverseLegacy = (s) => {
+      const allocs = allocations.filter((a) => a.settlementId === s.id);
+      if (allocs.length === 0 && !s.billId) {
+        throw new Error('Cannot reverse legacy payment without complete bill allocations; manual review required');
+      }
+      reversals.add(s.id);
+    };
+
+    expect(() => reverseLegacy(legacySettlement)).toThrow(/manual review required/);
+    expect(reversals.size).toBe(0);
+    expect(customerOutstanding).toBe(500);
   });
 });

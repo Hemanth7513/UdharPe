@@ -22,12 +22,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS settlements_business_request_id_uq
   WHERE request_id IS NOT NULL;
 
 ALTER TABLE public.customers
+  ADD COLUMN IF NOT EXISTS request_id UUID,
   ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS archived_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS reminder_opt_out BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS reminder_paused_until DATE,
   ADD COLUMN IF NOT EXISTS reminder_language TEXT NOT NULL DEFAULT 'en'
     CHECK (reminder_language IN ('en', 'te', 'hi', 'ta'));
+
+CREATE UNIQUE INDEX IF NOT EXISTS customers_business_request_id_uq
+  ON public.customers (business_id, request_id)
+  WHERE request_id IS NOT NULL;
 
 -- 2) Per-bill allocation history
 CREATE TABLE IF NOT EXISTS public.settlement_allocations (
@@ -132,7 +137,7 @@ CREATE TABLE IF NOT EXISTS public.reminder_delivery_logs (
   channel TEXT NOT NULL DEFAULT 'email' CHECK (channel IN ('email', 'whatsapp')),
   bill_ids UUID[] NOT NULL DEFAULT '{}',
   total_amount NUMERIC(12,2) NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'skipped')),
+  status TEXT NOT NULL CHECK (status IN ('sending', 'sent', 'failed', 'skipped')),
   sent_on_date DATE NOT NULL DEFAULT CURRENT_DATE,
   error_message TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -496,6 +501,7 @@ DECLARE
   v_bill public.bills%ROWTYPE;
   v_new_remaining numeric;
   v_alloc_count int := 0;
+  v_restored_sum numeric := 0;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
@@ -522,10 +528,6 @@ BEGIN
 
   PERFORM set_config('app.ledger_rpc', 'true', true);
 
-  INSERT INTO public.settlement_reversals (business_id, settlement_id, reason, reversed_by)
-  VALUES (v_settlement.business_id, p_settlement_id, trim(p_reason), v_uid)
-  RETURNING * INTO v_reversal;
-
   FOR v_alloc IN
     SELECT bill_id, allocated_amount
     FROM public.settlement_allocations
@@ -533,23 +535,42 @@ BEGIN
   LOOP
     v_alloc_count := v_alloc_count + 1;
     SELECT * INTO v_bill FROM public.bills WHERE id = v_alloc.bill_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Allocated bill % not found; manual review required', v_alloc.bill_id;
+    END IF;
     v_new_remaining := LEAST(v_bill.amount, v_bill.remaining_amount + v_alloc.allocated_amount);
+    IF (v_new_remaining - v_bill.remaining_amount) <> v_alloc.allocated_amount THEN
+      RAISE EXCEPTION 'Bill % restoration mismatch; manual review required', v_bill.id;
+    END IF;
     UPDATE public.bills
     SET remaining_amount = v_new_remaining,
         status = public.bill_status_from_remaining(v_bill.amount, v_new_remaining)
     WHERE id = v_bill.id;
+    v_restored_sum := v_restored_sum + v_alloc.allocated_amount;
   END LOOP;
 
   IF v_alloc_count = 0 AND v_settlement.bill_id IS NOT NULL THEN
     SELECT * INTO v_bill FROM public.bills WHERE id = v_settlement.bill_id FOR UPDATE;
     IF FOUND THEN
       v_new_remaining := LEAST(v_bill.amount, v_bill.remaining_amount + v_settlement.amount_paid);
+      IF (v_new_remaining - v_bill.remaining_amount) <> v_settlement.amount_paid THEN
+        RAISE EXCEPTION 'Linked bill restoration mismatch; manual review required';
+      END IF;
       UPDATE public.bills
       SET remaining_amount = v_new_remaining,
           status = public.bill_status_from_remaining(v_bill.amount, v_new_remaining)
       WHERE id = v_bill.id;
+      v_restored_sum := v_settlement.amount_paid;
     END IF;
   END IF;
+
+  IF v_restored_sum <> v_settlement.amount_paid THEN
+    RAISE EXCEPTION 'Cannot reverse legacy payment without complete bill allocations; manual review required';
+  END IF;
+
+  INSERT INTO public.settlement_reversals (business_id, settlement_id, reason, reversed_by)
+  VALUES (v_settlement.business_id, p_settlement_id, trim(p_reason), v_uid)
+  RETURNING * INTO v_reversal;
 
   UPDATE public.customers
   SET total_outstanding = total_outstanding + v_settlement.amount_paid
@@ -650,6 +671,94 @@ $$;
 REVOKE ALL ON FUNCTION public.archive_customer(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.archive_customer(uuid) TO authenticated;
 
+-- Atomic customer creation + optional opening balance bill
+CREATE OR REPLACE FUNCTION public.create_customer_with_opening_balance(
+  p_name text,
+  p_phone text DEFAULT NULL,
+  p_email text DEFAULT NULL,
+  p_firm_name text DEFAULT NULL,
+  p_address text DEFAULT NULL,
+  p_gst_details text DEFAULT NULL,
+  p_opening_balance numeric DEFAULT 0,
+  p_request_id uuid DEFAULT NULL
+)
+RETURNS public.customers
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_business_id uuid;
+  v_customer public.customers%ROWTYPE;
+  v_opening numeric := COALESCE(p_opening_balance, 0);
+  v_today date := (NOW() AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+  IF p_name IS NULL OR char_length(trim(p_name)) = 0 THEN
+    RAISE EXCEPTION 'Customer name is required';
+  END IF;
+  IF v_opening < 0 OR round(v_opening, 2) <> v_opening THEN
+    RAISE EXCEPTION 'Invalid opening balance amount';
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT sr.business_id FROM public.staff_roles sr WHERE sr.user_id = v_uid LIMIT 1),
+    v_uid
+  ) INTO v_business_id;
+
+  IF p_request_id IS NOT NULL THEN
+    SELECT * INTO v_customer
+    FROM public.customers
+    WHERE business_id = v_business_id AND request_id = p_request_id;
+    IF FOUND THEN
+      RETURN v_customer;
+    END IF;
+  END IF;
+
+  PERFORM set_config('app.ledger_rpc', 'true', true);
+
+  INSERT INTO public.customers (
+    business_id, name, phone, email, firm_name, address, gst_details, total_outstanding, request_id
+  ) VALUES (
+    v_business_id,
+    trim(p_name),
+    NULLIF(trim(COALESCE(p_phone, '')), ''),
+    NULLIF(trim(COALESCE(p_email, '')), ''),
+    NULLIF(trim(COALESCE(p_firm_name, '')), ''),
+    NULLIF(trim(COALESCE(p_address, '')), ''),
+    NULLIF(upper(trim(COALESCE(p_gst_details, ''))), ''),
+    v_opening,
+    p_request_id
+  )
+  RETURNING * INTO v_customer;
+
+  IF v_opening > 0 THEN
+    INSERT INTO public.bills (
+      business_id, customer_id, amount, remaining_amount, due_date, note, status, bill_no, request_id, is_opening_balance
+    ) VALUES (
+      v_business_id,
+      v_customer.id,
+      v_opening,
+      v_opening,
+      v_today,
+      'Opening Balance',
+      'pending',
+      'OPEN-' || right(replace(gen_random_uuid()::text, '-', ''), 6),
+      p_request_id,
+      TRUE
+    );
+  END IF;
+
+  RETURN v_customer;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_customer_with_opening_balance(text, text, text, text, text, text, numeric, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_customer_with_opening_balance(text, text, text, text, text, text, numeric, uuid) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.get_dashboard_summary(p_tz text DEFAULT 'Asia/Kolkata')
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -674,6 +783,8 @@ DECLARE
   v_overdue_total numeric(12,2);
   v_overdue_count int;
   v_recent jsonb;
+  v_chart jsonb;
+  v_chart_start timestamptz;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
@@ -686,6 +797,7 @@ BEGIN
 
   v_month_start := date_trunc('month', NOW() AT TIME ZONE p_tz) AT TIME ZONE p_tz;
   v_today_start := date_trunc('day', NOW() AT TIME ZONE p_tz) AT TIME ZONE p_tz;
+  v_chart_start := ((NOW() AT TIME ZONE p_tz)::date - 29)::timestamp AT TIME ZONE p_tz;
   v_today := (NOW() AT TIME ZONE p_tz)::date;
 
   SELECT COALESCE(SUM(total_outstanding), 0), COUNT(*)
@@ -696,7 +808,9 @@ BEGIN
   SELECT COALESCE(SUM(amount), 0)
   INTO v_month_udhar
   FROM public.bills
-  WHERE business_id = v_business_id AND created_at >= v_month_start;
+  WHERE business_id = v_business_id
+    AND is_opening_balance = FALSE
+    AND created_at >= v_month_start;
 
   SELECT COALESCE(SUM(s.amount_paid), 0)
   INTO v_month_received
@@ -708,7 +822,9 @@ BEGIN
   SELECT COALESCE(SUM(amount), 0)
   INTO v_today_udhar
   FROM public.bills
-  WHERE business_id = v_business_id AND created_at >= v_today_start;
+  WHERE business_id = v_business_id
+    AND is_opening_balance = FALSE
+    AND created_at >= v_today_start;
 
   SELECT
     COALESCE(SUM(s.amount_paid), 0),
@@ -768,6 +884,29 @@ BEGIN
     LIMIT 6
   ) item;
 
+  SELECT COALESCE(jsonb_agg(day_row ORDER BY day_key ASC), '[]'::jsonb)
+  INTO v_chart
+  FROM (
+    SELECT
+      to_char(day_key, 'YYYY-MM-DD') AS "isoKey",
+      COALESCE(SUM(given), 0)::numeric(12,2) AS given,
+      COALESCE(SUM(received), 0)::numeric(12,2) AS received
+    FROM (
+      SELECT (b.created_at AT TIME ZONE p_tz)::date AS day_key, b.amount AS given, 0::numeric AS received
+      FROM public.bills b
+      WHERE b.business_id = v_business_id
+        AND b.is_opening_balance = FALSE
+        AND b.created_at >= v_chart_start
+      UNION ALL
+      SELECT (s.created_at AT TIME ZONE p_tz)::date AS day_key, 0::numeric AS given, s.amount_paid AS received
+      FROM public.settlements s
+      WHERE s.business_id = v_business_id
+        AND s.created_at >= v_chart_start
+        AND NOT EXISTS (SELECT 1 FROM public.settlement_reversals r WHERE r.settlement_id = s.id)
+    ) raw_days
+    GROUP BY day_key
+  ) day_row;
+
   RETURN jsonb_build_object(
     'total_outstanding', v_total_outstanding,
     'customer_count', v_customer_count,
@@ -780,7 +919,8 @@ BEGIN
     'today_other', v_today_other,
     'overdue_total', v_overdue_total,
     'overdue_count', v_overdue_count,
-    'recent_entries', v_recent
+    'recent_entries', v_recent,
+    'chart_series', v_chart
   );
 END;
 $$;

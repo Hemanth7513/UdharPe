@@ -23,6 +23,30 @@ export function validateMoneyAmount(raw) {
   return { valid: true, value: rounded, error: null };
 }
 
+export async function createCustomerWithOpeningBalance({
+  name,
+  phone = null,
+  email = null,
+  firmName = null,
+  address = null,
+  gstDetails = null,
+  openingBalance = 0,
+  requestId = newRequestId(),
+}) {
+  const { data, error } = await supabase.rpc('create_customer_with_opening_balance', {
+    p_name: name,
+    p_phone: phone,
+    p_email: email,
+    p_firm_name: firmName,
+    p_address: address,
+    p_gst_details: gstDetails,
+    p_opening_balance: openingBalance,
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function createBill({
   customerId,
   amount,

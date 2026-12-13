@@ -43,7 +43,12 @@ serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     )
 
-    const today = new Date().toISOString().split('T')[0]
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
     const { data: overdueBills, error: billsError } = await supabaseClient
       .from('bills')
       .select(`
@@ -121,6 +126,25 @@ serve(async (req) => {
 
     for (const [key, group] of groups.entries()) {
       if (alreadySentKeys.has(key) || group.totalRemaining <= 0) continue
+
+      // Claim delivery slot BEFORE sending so concurrent cron runs never double-send
+      const { error: claimErr } = await supabaseClient
+        .from('reminder_delivery_logs')
+        .insert({
+          business_id: group.business_id,
+          customer_id: group.customer.id,
+          channel: 'email',
+          bill_ids: group.bills.map((b) => b.id),
+          total_amount: group.totalRemaining,
+          status: 'sending',
+          sent_on_date: today,
+        })
+
+      if (claimErr) {
+        // Another worker already claimed (23505) or log failed; skip safely
+        continue
+      }
+
       attemptedCount += 1
 
       const firmName = firmMap.get(group.business_id) || 'A Business'

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { Tilt3DCard, FadeInContainer, FadeInItem } from '../components/FramerComponents';
 import { findDuplicateCustomer } from '../lib/customers';
 import { exportCsv } from '../lib/csv';
-import { createBill, newRequestId, validateMoneyAmount } from '../lib/ledger';
+import { createCustomerWithOpeningBalance, newRequestId, validateMoneyAmount } from '../lib/ledger';
 
 export default function Customers() {
   const navigate = useNavigate();
@@ -25,6 +25,11 @@ export default function Customers() {
   const [editingId, setEditingId] = useState(null);
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const addRequestIdRef = useRef(newRequestId());
+
+  useEffect(() => {
+    addRequestIdRef.current = newRequestId();
+  }, [newCustomer, isModalOpen]);
 
   const fetchCustomers = useCallback(async () => {
     try {
@@ -89,32 +94,21 @@ export default function Customers() {
         openingAmt = money.value;
       }
 
-      const { data, error } = await supabase
-        .from('customers')
-        .insert([{ 
-          business_id: user.id, 
-          ...sanitized,
-        }])
-        .select();
+      const created = await createCustomerWithOpeningBalance({
+        name: sanitized.name,
+        phone: sanitized.phone,
+        email: sanitized.email,
+        firmName: sanitized.firm_name,
+        address: sanitized.address,
+        gstDetails: sanitized.gst_details,
+        openingBalance: openingAmt,
+        requestId: addRequestIdRef.current,
+      });
 
-      if (error) throw error;
-
-      const created = data?.[0];
-      if (created && openingAmt > 0) {
-        const today = new Date().toISOString().split('T')[0];
-        await createBill({
-          customerId: created.id,
-          amount: openingAmt,
-          dueDate: today,
-          note: 'Opening Balance',
-          requestId: newRequestId(),
-          isOpeningBalance: true,
-        });
-        created.total_outstanding = openingAmt;
-      }
+      addRequestIdRef.current = newRequestId();
 
       if (created) {
-        setCustomers(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+        setCustomers(prev => [...prev.filter(c => c.id !== created.id), created].sort((a, b) => a.name.localeCompare(b.name)));
       }
       
       // Close modal and reset form

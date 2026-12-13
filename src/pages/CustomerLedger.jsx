@@ -21,6 +21,7 @@ export default function CustomerLedger() {
   const [customer, setCustomer] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [ledgerError, setLedgerError] = useState('');
   const [ledgerFilter, setLedgerFilter] = useState('all');
 
   // Payment Modal State
@@ -54,6 +55,7 @@ export default function CustomerLedger() {
 
   const fetchLedger = useCallback(async () => {
     try {
+      setLedgerError('');
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user ?? (navigator.onLine ? (await supabase.auth.getUser()).data?.user : null);
       if (!user) return;
@@ -78,34 +80,53 @@ export default function CustomerLedger() {
         
       if (billsError) throw billsError;
 
-      // 3. Fetch Settlements, Reversals, Allocations, and Annotations
-      const [
-        { data: sData, error: sError },
-        { data: revData },
-        { data: allocData },
-        { data: annData },
-      ] = await Promise.all([
-        supabase
-          .from('settlements')
-          .select('id, amount_paid, note, created_at, payment_method')
-          .eq('customer_id', id)
-          .eq('business_id', user.id),
-        supabase
-          .from('settlement_reversals')
-          .select('settlement_id, reason, created_at')
-          .eq('business_id', user.id),
-        supabase
-          .from('settlement_allocations')
-          .select('settlement_id, bill_id, allocated_amount, bills(bill_no)')
-          .eq('business_id', user.id),
-        supabase
-          .from('ledger_annotations')
-          .select('entity_type, entity_id, note, created_at')
-          .eq('business_id', user.id)
-          .order('created_at', { ascending: true }),
+      // 3. Fetch Settlements scoped to this customer
+      const { data: sData, error: sError } = await supabase
+        .from('settlements')
+        .select('id, amount_paid, note, created_at, payment_method')
+        .eq('customer_id', id)
+        .eq('business_id', user.id);
+
+      if (sError) throw sError;
+
+      const settlementsData = sData || [];
+      const billIds = (billsData || []).map((b) => b.id);
+      const settlementIds = settlementsData.map((s) => s.id);
+      const entityIds = [...billIds, ...settlementIds];
+
+      // 4. Fetch Reversals, Allocations, and Annotations scoped to this customer's records
+      const [revRes, allocRes, annRes] = await Promise.all([
+        settlementIds.length > 0
+          ? supabase
+              .from('settlement_reversals')
+              .select('settlement_id, reason, created_at')
+              .eq('business_id', user.id)
+              .in('settlement_id', settlementIds)
+          : Promise.resolve({ data: [], error: null }),
+        settlementIds.length > 0
+          ? supabase
+              .from('settlement_allocations')
+              .select('settlement_id, bill_id, allocated_amount, bills(bill_no)')
+              .eq('business_id', user.id)
+              .in('settlement_id', settlementIds)
+          : Promise.resolve({ data: [], error: null }),
+        entityIds.length > 0
+          ? supabase
+              .from('ledger_annotations')
+              .select('entity_type, entity_id, note, created_at')
+              .eq('business_id', user.id)
+              .in('entity_id', entityIds)
+              .order('created_at', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
       ]);
 
-      const settlementsData = !sError && sData ? sData : [];
+      if (revRes.error) throw revRes.error;
+      if (allocRes.error) throw allocRes.error;
+      if (annRes.error) throw annRes.error;
+
+      const revData = revRes.data;
+      const allocData = allocRes.data;
+      const annData = annRes.data;
       const reversalBySettlement = new Map((revData || []).map((r) => [r.settlement_id, r]));
       const allocationsBySettlement = new Map();
       (allocData || []).forEach((a) => {
@@ -158,6 +179,7 @@ export default function CustomerLedger() {
 
     } catch (error) {
       console.error('Error fetching ledger:', error);
+      setLedgerError(error.message || 'Could not load complete ledger records. Exports are disabled until all records load.');
     } finally {
       setLoading(false);
     }
@@ -499,19 +521,18 @@ export default function CustomerLedger() {
                 </button>
                 <button
                   onClick={handleWhatsAppRemind}
-                  className="btn-solid px-3 h-10 text-zinc-700 shrink-0 text-[13px]"
-                  title="WhatsApp Reminder (Subscription — Coming Soon)"
+                  disabled={Boolean(ledgerError)}
+                  className="btn-solid px-3 h-10 text-emerald-700 shrink-0 text-[13px] disabled:opacity-50"
+                  title="Send WhatsApp Reminder"
                 >
-                  <MessageCircle size={16} className="text-zinc-500" />
-                  <span className="hidden sm:inline text-[11px] font-semibold bg-zinc-100 border border-zinc-200 rounded px-1.5 py-0.5 text-zinc-600">
-                    Subscription
-                  </span>
+                  <MessageCircle size={16} />
+                  <span className="hidden sm:inline font-semibold">WhatsApp</span>
                 </button>
               </>
             )}
             <button
               onClick={handleEmailStatement}
-              disabled={isSendingEmail}
+              disabled={isSendingEmail || Boolean(ledgerError)}
               className="btn-solid w-10 h-10 p-0 shrink-0 disabled:opacity-50"
               title={t('ledger.emailStatement')}
             >
@@ -519,14 +540,16 @@ export default function CustomerLedger() {
             </button>
             <button
               onClick={() => generatePDF(false)}
-              className="btn-solid w-10 h-10 p-0 shrink-0"
+              disabled={Boolean(ledgerError)}
+              className="btn-solid w-10 h-10 p-0 shrink-0 disabled:opacity-50"
               title={t('ledger.downloadPdf')}
             >
               <Download size={18} />
             </button>
             <button
               onClick={handleExportExcel}
-              className="btn-solid w-10 h-10 p-0 text-emerald-700 shrink-0 font-bold text-[13px]"
+              disabled={Boolean(ledgerError)}
+              className="btn-solid w-10 h-10 p-0 text-emerald-700 shrink-0 font-bold text-[13px] disabled:opacity-50"
               title={t('ledger.exportExcel')}
             >
               CSV
@@ -540,6 +563,19 @@ export default function CustomerLedger() {
           </div>
         </div>
       </div>
+
+      {ledgerError && (
+        <div className="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-center justify-between gap-4 text-sm text-red-800">
+          <span>{ledgerError}</span>
+          <button
+            type="button"
+            onClick={fetchLedger}
+            className="px-3 py-1 rounded bg-red-600 text-white font-semibold text-xs hover:bg-red-700 shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <h2 className="text-xl font-display font-bold text-zinc-900">{t('dashboard.recentTransactions')}</h2>

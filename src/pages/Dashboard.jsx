@@ -53,50 +53,20 @@ export default function Dashboard() {
           upi: Number(summary.today_upi || 0),
           other: Number(summary.today_other || 0),
         });
+        const series = Array.isArray(summary.chart_series) ? summary.chart_series : [];
+        setChartData(
+          series.map((pt) => {
+            const [y, m, d] = String(pt.isoKey || '').split('-').map(Number);
+            const dt = y && m && d ? new Date(Date.UTC(y, m - 1, d, 12, 0, 0)) : new Date();
+            return {
+              isoKey: pt.isoKey,
+              date: dt.toLocaleDateString(intlLocale, { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' }),
+              given: Number(pt.given || 0),
+              received: Number(pt.received || 0),
+            };
+          })
+        );
       }
-
-      // Fetch bills & settlements for 30-day chart
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      
-      const [{ data: chartBills, error: cbErr }, { data: chartSettlements, error: csErr }] = await Promise.all([
-        supabase
-          .from('bills')
-          .select('amount, created_at')
-          .eq('business_id', user.id)
-          .gte('created_at', thirtyDaysAgo.toISOString())
-          .order('created_at', { ascending: true }),
-        supabase
-          .from('settlements')
-          .select('amount_paid, created_at')
-          .eq('business_id', user.id)
-          .gte('created_at', thirtyDaysAgo.toISOString())
-          .order('created_at', { ascending: true }),
-      ]);
-      if (cbErr) throw cbErr;
-      if (csErr) throw csErr;
-
-      // Process chart data by local YYYY-MM-DD key so sorting works across locales & year boundaries
-      const dataMap = {};
-      const addData = (items, typeKey, amountKey) => {
-        if (items) {
-          items.forEach(item => {
-            const d = new Date(item.created_at);
-            const isoKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            const label = d.toLocaleDateString(intlLocale, { month: 'short', day: 'numeric' });
-            if (!dataMap[isoKey]) {
-              dataMap[isoKey] = { isoKey, date: label, given: 0, received: 0 };
-            }
-            dataMap[isoKey][typeKey] += Number(item[amountKey]);
-          });
-        }
-      };
-
-      addData(chartBills, 'given', 'amount');
-      addData(chartSettlements, 'received', 'amount_paid');
-
-      const formattedChartData = Object.values(dataMap).sort((a, b) => a.isoKey.localeCompare(b.isoKey));
-      setChartData(formattedChartData);
 
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
