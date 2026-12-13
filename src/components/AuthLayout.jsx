@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { isSuperAdminUser } from '../lib/admin';
-import { LayoutDashboard, Users, PlusCircle, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Users, PlusCircle, ArrowDownRight, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search, Sparkles } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import BrandMark from './BrandMark';
 import LanguageSelector from './LanguageSelector';
@@ -85,8 +85,7 @@ export default function AuthLayout() {
         { name: t('nav.dashboard'), path: '/dashboard', icon: LayoutDashboard },
         { name: t('nav.customers'), path: '/customers', icon: Users },
         { name: t('nav.raiseBill'), path: '/billing', icon: PlusCircle },
-        { name: 'Subscription', path: '/subscription', icon: Sparkles },
-        { name: t('nav.settings'), path: '/settings', icon: Settings },
+        { name: t('nav.recordPayment'), path: '/settlement', icon: ArrowDownRight },
       ];
 
   const firmName = isAdmin
@@ -201,6 +200,18 @@ export default function AuthLayout() {
                     </div>
 
                     <div className="space-y-0.5">
+                      {!isAdmin && (
+                        <button
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            navigate('/subscription');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[14px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 transition-colors duration-150 text-left"
+                        >
+                          <Sparkles size={15} className="text-zinc-500" /> Subscription
+                        </button>
+                      )}
+
                       <button
                         onClick={() => {
                           setIsProfileMenuOpen(false);

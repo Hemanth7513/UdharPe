@@ -18,7 +18,6 @@ export default function Dashboard() {
   const [totalOutstanding, setTotalOutstanding] = useState(0);
   const [paymentsReceived, setPaymentsReceived] = useState(0);
   const [newUdhar, setNewUdhar] = useState(0);
-  const [recentBills, setRecentBills] = useState([]);
   const [chartData, setChartData] = useState([]);
   const [firmName, setFirmName] = useState('Your Business');
   const [ownerName, setOwnerName] = useState('');
@@ -40,7 +39,6 @@ export default function Dashboard() {
         setCustomerCount(Number(summary.customer_count || 0));
         setPaymentsReceived(Number(summary.month_received || 0));
         setNewUdhar(Number(summary.month_udhar || 0));
-        setRecentBills(Array.isArray(summary.recent_entries) ? summary.recent_entries : []);
       }
 
       // Fetch bills & settlements for 30-day chart
@@ -114,7 +112,7 @@ export default function Dashboard() {
 
   return (
     <motion.div
-      className="px-4 sm:px-6 lg:px-8 space-y-6"
+      className="px-4 sm:px-6 lg:px-8 py-2 space-y-8"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.2 }}
@@ -123,7 +121,7 @@ export default function Dashboard() {
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold text-zinc-900 tracking-tight">{greetingText}</h1>
-          <p className="text-zinc-600 mt-0.5 text-[15px]">{firmName} · {t('dashboard.subtitle')}</p>
+          <p className="text-zinc-500 mt-1 text-[15px]">{firmName} · {t('dashboard.subtitle')}</p>
         </div>
 
         <button
@@ -135,7 +133,7 @@ export default function Dashboard() {
       </header>
 
       {loadError && (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-center justify-between gap-4 text-sm text-red-800">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center justify-between gap-4 text-sm text-red-800">
           <div className="flex items-center gap-2.5">
             <AlertTriangle size={18} className="shrink-0 text-red-600" />
             <span>{loadError}</span>
@@ -143,35 +141,35 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={fetchDashboardData}
-            className="px-3 py-1 rounded bg-red-600 text-white font-semibold text-xs hover:bg-red-700"
+            className="px-3 py-1 rounded-md bg-red-600 text-white font-semibold text-xs hover:bg-red-700"
           >
             Retry
           </button>
         </div>
       )}
 
-      {/* Balanced 12-Column Architectural Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Main Column (8 cols): KPIs + Chart + Recent Transactions */}
-        <div className="lg:col-span-8 space-y-5">
+      {/* Spacious 12-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Main Column (8 cols): KPIs + Cashflow Trend */}
+        <div className="lg:col-span-8 space-y-6">
           {/* Unified 3-Column KPI Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 bg-white border border-zinc-300 rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-zinc-200">
-            <div className="p-5 sm:p-6">
-              <p className="text-[13px] font-medium text-zinc-600 mb-1.5">{t('dashboard.totalUdhar')}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 bg-white border border-zinc-200/90 rounded-xl shadow-sm divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80">
+            <div className="p-6 sm:p-7">
+              <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.totalUdhar')}</p>
               <p className="text-2xl sm:text-3xl font-display font-bold text-red-600 tracking-tight truncate">
                 <AnimatedCurrency value={totalOutstanding} />
               </p>
             </div>
 
-            <div className="p-5 sm:p-6">
-              <p className="text-[13px] font-medium text-zinc-600 mb-1.5">{t('dashboard.jamaMonth')}</p>
+            <div className="p-6 sm:p-7">
+              <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.jamaMonth')}</p>
               <p className="text-2xl sm:text-3xl font-display font-bold text-emerald-700 tracking-tight truncate">
                 <AnimatedCurrency value={paymentsReceived} />
               </p>
             </div>
 
-            <div className="p-5 sm:p-6">
-              <p className="text-[13px] font-medium text-zinc-600 mb-1.5">{t('dashboard.udharMonth')}</p>
+            <div className="p-6 sm:p-7">
+              <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.udharMonth')}</p>
               <p className="text-2xl sm:text-3xl font-display font-bold text-zinc-900 tracking-tight truncate">
                 <AnimatedCurrency value={newUdhar} />
               </p>
@@ -180,26 +178,26 @@ export default function Dashboard() {
 
           {/* 30-Day Activity Chart */}
           {chartData.length > 0 && (
-            <div className="bg-white border border-zinc-300 rounded-lg p-5 sm:p-6">
-              <h2 className="text-lg font-display font-bold text-zinc-900 mb-4">{t('dashboard.cashflowTrend')}</h2>
-              <div className="h-60 w-full">
+            <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm p-6 sm:p-7">
+              <h2 className="text-lg font-display font-bold text-zinc-900 mb-5">{t('dashboard.cashflowTrend')}</h2>
+              <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorGiven" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#dc2626" stopOpacity={0.16} />
+                        <stop offset="5%" stopColor="#dc2626" stopOpacity={0.14} />
                         <stop offset="95%" stopColor="#dc2626" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="colorReceived" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#15803d" stopOpacity={0.16} />
+                        <stop offset="5%" stopColor="#15803d" stopOpacity={0.14} />
                         <stop offset="95%" stopColor="#15803d" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e4e4e7" />
-                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#52525b' }} dy={8} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#52525b' }} tickFormatter={(value) => `₹${value}`} dx={-4} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f4f4f5" />
+                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#71717a' }} dy={8} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#71717a' }} tickFormatter={(value) => `₹${value}`} dx={-4} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #d4d4d8', color: '#18181b' }}
+                      contentStyle={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e4e4e7', color: '#18181b' }}
                       itemStyle={{ fontWeight: 600, fontSize: '13px' }}
                     />
                     <Area type="monotone" dataKey="given" name={t('dashboard.udharGiven')} stroke="#dc2626" strokeWidth={2.5} fillOpacity={1} fill="url(#colorGiven)" />
@@ -209,90 +207,38 @@ export default function Dashboard() {
               </div>
             </div>
           )}
-
-          {/* Recent Transactions */}
-          <div className="bg-white border border-zinc-300 rounded-lg p-5 sm:p-6">
-            <div className="flex justify-between items-center pb-3.5 mb-2 border-b border-zinc-200">
-              <h2 className="text-lg font-display font-bold text-zinc-900">{t('dashboard.recentTransactions')}</h2>
-              {recentBills.length > 0 && (
-                <button
-                  onClick={() => navigate('/customers')}
-                  className="text-[13px] font-semibold text-zinc-600 hover:text-zinc-900 transition-colors duration-150"
-                >
-                  {t('dashboard.viewAll')} →
-                </button>
-              )}
-            </div>
-
-            {recentBills.length === 0 ? (
-              <div className="py-10 text-center">
-                <p className="text-zinc-900 font-semibold text-[15px] mb-1">{t('dashboard.noTransactions')}</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-zinc-200">
-                {recentBills.map(tx => (
-                  <div
-                    key={tx.id}
-                    onClick={() => tx.customers?.id && navigate(`/customers/${tx.customers.id}`)}
-                    className="py-3.5 flex justify-between items-center gap-4 hover:bg-zinc-50 px-2 -mx-2 rounded-md cursor-pointer transition-colors duration-150"
-                  >
-                    <div>
-                      <h4 className="font-semibold text-zinc-900 text-[15px]">{tx.customers?.name || t('common.unknown')}</h4>
-                      <p className="text-[13px] text-zinc-500">
-                        {new Date(tx.created_at).toLocaleDateString(intlLocale)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className={`font-bold text-[15px] tabular-nums ${tx.type === 'payment' ? 'text-emerald-700' : 'text-red-600'}`}>
-                        {tx.type === 'payment' ? '-' : '+'}₹{Number(tx.amount).toLocaleString('en-IN')}
-                      </p>
-                      <p className="text-[13px] text-zinc-500">
-                        {tx.type === 'payment'
-                          ? t('dashboard.paymentLabel')
-                          : tx.status === 'paid'
-                            ? t('common.paid')
-                            : tx.status === 'partial'
-                              ? t('common.partial')
-                              : t('common.pending')}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* Right Sidebar Column (4 cols): Customer Count + Quick Actions / Onboarding */}
-        <div className="lg:col-span-4 space-y-5">
+        {/* Right Sidebar Column (4 cols): Customer Count + Quick Actions */}
+        <div className="lg:col-span-4 space-y-6">
           <Tilt3DCard maxTilt={3}>
             <button
               type="button"
               onClick={() => navigate('/customers')}
-              className="w-full bg-white border border-zinc-300 hover:border-zinc-400 rounded-lg p-5 sm:p-6 flex items-center justify-between text-left transition-colors duration-150"
+              className="w-full bg-white border border-zinc-200/90 hover:border-zinc-300 rounded-xl shadow-sm p-6 flex items-center justify-between text-left transition-colors duration-150"
             >
               <div className="flex items-center gap-4">
-                <div className="w-11 h-11 rounded-md bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900 shrink-0">
+                <div className="w-12 h-12 rounded-lg bg-zinc-100 border border-zinc-200/80 flex items-center justify-center text-zinc-900 shrink-0">
                   <Users size={20} />
                 </div>
                 <div>
                   <p className="font-display font-bold text-zinc-900 text-2xl tabular-nums leading-tight">{customerCount}</p>
-                  <p className="text-[14px] text-zinc-600 font-medium">{t('dashboard.totalCustomers')}</p>
+                  <p className="text-[14px] text-zinc-500 font-medium">{t('dashboard.totalCustomers')}</p>
                 </div>
               </div>
-              <span className="text-[13px] font-semibold text-zinc-500">→</span>
+              <span className="text-[13px] font-semibold text-zinc-400">→</span>
             </button>
           </Tilt3DCard>
 
           {/* Compact Quick Actions Panel */}
-          <div className="bg-white border border-zinc-300 rounded-lg overflow-hidden divide-y divide-zinc-200">
-            <div className="px-5 py-3.5 bg-zinc-50/80">
+          <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm overflow-hidden divide-y divide-zinc-100">
+            <div className="px-6 py-4 bg-zinc-50/70">
               <h3 className="text-[14px] font-display font-bold text-zinc-900">{t('dashboard.quickActions')}</h3>
             </div>
             <button
               type="button"
               onClick={() => navigate('/billing')}
-              className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
+              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
             >
               <span className="flex items-center gap-2.5 text-[14px] font-semibold text-zinc-900">
                 <ArrowUpRight size={16} className="text-zinc-600" /> {t('nav.raiseBill')}
@@ -302,7 +248,7 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => navigate('/settlement')}
-              className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
+              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
             >
               <span className="flex items-center gap-2.5 text-[14px] font-semibold text-emerald-700">
                 <ArrowDownRight size={16} /> {t('nav.recordPayment')}
@@ -312,7 +258,7 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => navigate('/customers')}
-              className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
+              className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors duration-150"
             >
               <span className="flex items-center gap-2.5 text-[14px] font-semibold text-zinc-900">
                 <Plus size={16} className="text-zinc-600" /> {t('customers.addCustomer')}
