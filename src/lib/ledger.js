@@ -76,16 +76,40 @@ export async function recordPayment({
   billId = null,
   requestId = newRequestId(),
   paymentMethod = 'cash',
+  chequeNo = null,
 }) {
-  const { data, error } = await supabase.rpc('record_payment', {
+  const cleanChequeNo = paymentMethod === 'cheque' ? (chequeNo?.trim() || null) : null;
+  const payload = {
     p_customer_id: customerId,
     p_amount: amount,
     p_note: note,
     p_bill_id: billId,
     p_request_id: requestId,
     p_payment_method: paymentMethod,
-  });
-  if (error) throw error;
+  };
+
+  if (cleanChequeNo) {
+    payload.p_cheque_no = cleanChequeNo;
+  }
+
+  const { data, error } = await supabase.rpc('record_payment', payload);
+  if (error) {
+    // Graceful fallback if DB migration for p_cheque_no has not been pushed yet
+    if (cleanChequeNo && (error.code === 'PGRST202' || String(error.message || '').includes('p_cheque_no'))) {
+      const fallbackNote = [note?.trim(), `Cheque #${cleanChequeNo}`].filter(Boolean).join(' · ');
+      const { data: fallbackData, error: fallbackError } = await supabase.rpc('record_payment', {
+        p_customer_id: customerId,
+        p_amount: amount,
+        p_note: fallbackNote,
+        p_bill_id: billId,
+        p_request_id: requestId,
+        p_payment_method: paymentMethod,
+      });
+      if (fallbackError) throw fallbackError;
+      return fallbackData;
+    }
+    throw error;
+  }
   return data;
 }
 

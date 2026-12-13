@@ -30,13 +30,14 @@ export default function CustomerLedger() {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [chequeNo, setChequeNo] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedBillForPayment, setSelectedBillForPayment] = useState(null);
   const paymentRequestIdRef = useRef(newRequestId());
 
   useEffect(() => {
     paymentRequestIdRef.current = newRequestId();
-  }, [paymentAmount, paymentNote, paymentMethod, selectedBillForPayment, isPaymentModalOpen]);
+  }, [paymentAmount, paymentNote, paymentMethod, chequeNo, selectedBillForPayment, isPaymentModalOpen]);
 
   // Append-only Note Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -86,16 +87,34 @@ export default function CustomerLedger() {
       );
 
       // 3. Fetch Settlements scoped to this customer (paged to avoid 1,000-row PostgREST truncation)
-      const settlementsData = await fetchAllPaged((from, to) =>
-        supabase
-          .from('settlements')
-          .select('id, amount_paid, note, created_at, payment_method')
-          .eq('customer_id', id)
-          .eq('business_id', user.id)
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to)
-      );
+      let settlementsData = [];
+      try {
+        settlementsData = await fetchAllPaged((from, to) =>
+          supabase
+            .from('settlements')
+            .select('id, amount_paid, note, created_at, payment_method, cheque_no')
+            .eq('customer_id', id)
+            .eq('business_id', user.id)
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+        );
+      } catch (sErr) {
+        if (sErr?.code === '42703' || String(sErr?.message || '').includes('cheque_no')) {
+          settlementsData = await fetchAllPaged((from, to) =>
+            supabase
+              .from('settlements')
+              .select('id, amount_paid, note, created_at, payment_method')
+              .eq('customer_id', id)
+              .eq('business_id', user.id)
+              .order('created_at', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to)
+          );
+        } else {
+          throw sErr;
+        }
+      }
 
       const billIds = billsData.map((b) => b.id);
       const settlementIds = settlementsData.map((s) => s.id);
@@ -218,6 +237,12 @@ export default function CustomerLedger() {
         }
       }
 
+      if (paymentMethod === 'cheque' && !chequeNo.trim()) {
+        toast.error('Please enter the cheque number.');
+        setIsSubmitting(false);
+        return;
+      }
+
       await recordPayment({
         customerId: id,
         amount: numericAmount,
@@ -225,6 +250,7 @@ export default function CustomerLedger() {
         billId: selectedBillForPayment?.id || null,
         requestId: paymentRequestIdRef.current,
         paymentMethod,
+        chequeNo: paymentMethod === 'cheque' ? chequeNo.trim() : null,
       });
 
       paymentRequestIdRef.current = newRequestId();
@@ -233,6 +259,7 @@ export default function CustomerLedger() {
       setPaymentAmount('');
       setPaymentNote('');
       setPaymentMethod('cash');
+      setChequeNo('');
       toast.success('Payment recorded successfully!');
       fetchLedger();
 
@@ -645,7 +672,7 @@ export default function CustomerLedger() {
                     <span>{tx.type === 'bill' ? (tx.bill_no || t('dashboard.udharGiven')) : t('dashboard.jamaReceived')}</span>
                     {tx.type === 'payment' && tx.payment_method && (
                       <span className="text-[11px] uppercase tracking-wide font-semibold px-2 py-0.5 rounded bg-zinc-100 text-zinc-600">
-                        {tx.payment_method}
+                        {tx.payment_method}{tx.cheque_no ? ` #${tx.cheque_no}` : ''}
                       </span>
                     )}
                     {tx.type === 'payment' && tx.reversal && (
@@ -844,7 +871,10 @@ export default function CustomerLedger() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setPaymentMethod(m.id)}
+                  onClick={() => {
+                    setPaymentMethod(m.id);
+                    if (m.id !== 'cheque') setChequeNo('');
+                  }}
                   className={`px-3 py-1.5 rounded-md border text-xs font-semibold ${
                     paymentMethod === m.id
                       ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
@@ -855,6 +885,22 @@ export default function CustomerLedger() {
                 </button>
               ))}
             </div>
+            {paymentMethod === 'cheque' && (
+              <div className="mb-4">
+                <label htmlFor="modalChequeNo" className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
+                  Cheque Number *
+                </label>
+                <input
+                  id="modalChequeNo"
+                  type="text"
+                  required
+                  value={chequeNo}
+                  onChange={(e) => setChequeNo(e.target.value)}
+                  placeholder="e.g. 482910"
+                  className="input-field font-mono"
+                />
+              </div>
+            )}
             <label htmlFor="paymentNote" className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
               Note (Optional)
             </label>

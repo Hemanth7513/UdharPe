@@ -20,6 +20,7 @@ export default function Settlement() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [chequeNo, setChequeNo] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [recordedSummary, setRecordedSummary] = useState(null);
@@ -27,7 +28,7 @@ export default function Settlement() {
 
   useEffect(() => {
     requestIdRef.current = newRequestId();
-  }, [selectedCustomerId, amount, note, paymentMethod]);
+  }, [selectedCustomerId, amount, note, paymentMethod, chequeNo]);
 
   const fetchCustomers = useCallback(async () => {
     try {
@@ -70,6 +71,11 @@ export default function Settlement() {
       return;
     }
 
+    if (paymentMethod === 'cheque' && !chequeNo.trim()) {
+      toast.error('Please enter the cheque number.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await recordPayment({
@@ -79,6 +85,7 @@ export default function Settlement() {
         billId: null,
         requestId: requestIdRef.current,
         paymentMethod,
+        chequeNo: paymentMethod === 'cheque' ? chequeNo.trim() : null,
       });
 
       requestIdRef.current = newRequestId();
@@ -87,6 +94,7 @@ export default function Settlement() {
         customerName: selectedCustomer?.name || '',
         amount: money.value,
         paymentMethod,
+        chequeNo: paymentMethod === 'cheque' ? chequeNo.trim() : null,
         remaining: Math.max(0, Math.round((maxPayable - money.value) * 100) / 100),
       });
       setIsSubmitting(false);
@@ -143,7 +151,8 @@ export default function Settlement() {
               )}
               {recordedSummary && (
                 <p className="text-zinc-600 text-[14px] mt-1 tabular-nums">
-                  {recordedSummary.customerName} · {recordedSummary.paymentMethod.toUpperCase()} · Remaining ₹{recordedSummary.remaining.toLocaleString('en-IN')}
+                  {recordedSummary.customerName} · {recordedSummary.paymentMethod.toUpperCase()}
+                  {recordedSummary.chequeNo ? ` #${recordedSummary.chequeNo}` : ''} · Remaining ₹{recordedSummary.remaining.toLocaleString('en-IN')}
                 </p>
               )}
             </div>
@@ -165,6 +174,7 @@ export default function Settlement() {
                   setCustomerSearch('');
                   setAmount('');
                   setNote('');
+                  setChequeNo('');
                   setRecordedSummary(null);
                   fetchCustomers();
                 }}
@@ -329,7 +339,10 @@ export default function Settlement() {
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setPaymentMethod(m.id)}
+                    onClick={() => {
+                      setPaymentMethod(m.id);
+                      if (m.id !== 'cheque') setChequeNo('');
+                    }}
                     className={`px-3.5 py-1.5 rounded-md border text-[13px] font-semibold transition-colors ${
                       paymentMethod === m.id
                         ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
@@ -341,6 +354,23 @@ export default function Settlement() {
                 ))}
               </div>
             </div>
+
+            {paymentMethod === 'cheque' && (
+              <div>
+                <label htmlFor="settlementChequeNo" className="block text-[13px] font-semibold text-zinc-800 mb-1.5">
+                  Cheque Number *
+                </label>
+                <input
+                  id="settlementChequeNo"
+                  type="text"
+                  required
+                  value={chequeNo}
+                  onChange={(e) => setChequeNo(e.target.value)}
+                  placeholder="e.g. 482910"
+                  className="input-field font-mono"
+                />
+              </div>
+            )}
 
             {/* Note */}
             <div>
