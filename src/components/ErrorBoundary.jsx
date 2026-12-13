@@ -17,10 +17,19 @@ export default class ErrorBoundary extends Component {
     const isChunkError =
       msg.includes('Failed to fetch dynamically imported module') ||
       msg.includes('Importing a module script failed') ||
-      msg.includes('Loading chunk');
-    if (isChunkError && !sessionStorage.getItem('udharpe_chunk_reloaded')) {
-      sessionStorage.setItem('udharpe_chunk_reloaded', '1');
-      window.location.reload();
+      msg.includes('Loading chunk') ||
+      msg.includes('error loading dynamically imported module');
+
+    const lastReload = Number(sessionStorage.getItem('udharpe_chunk_reloaded_at') || '0');
+    if (isChunkError && Date.now() - lastReload > 10000) {
+      sessionStorage.setItem('udharpe_chunk_reloaded_at', String(Date.now()));
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        window.caches.keys()
+          .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+          .finally(() => window.location.reload());
+      } else {
+        window.location.reload();
+      }
     }
   }
 
@@ -49,9 +58,9 @@ export default class ErrorBoundary extends Component {
               An unexpected error occurred while loading this view. Your ledger data and balance records are completely safe.
             </p>
 
-            {import.meta.env.DEV && this.state.error && (
+            {this.state.error && (
               <div className="mb-6 p-3 bg-zinc-100 rounded-md text-left overflow-x-auto text-xs font-mono text-red-700 max-h-32">
-                {this.state.error.toString()}
+                {this.state.error.message || this.state.error.toString()}
               </div>
             )}
 
