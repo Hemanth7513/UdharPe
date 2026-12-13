@@ -89,14 +89,14 @@ export default function Billing() {
 
       const sanitized = {
         name: newCustomer.name.trim(),
-        phone: newCustomer.phone.trim(),
-        email: newCustomer.email.trim(),
-        firm_name: newCustomer.firm_name.trim(),
-        address: newCustomer.address.trim(),
-        gst_details: newCustomer.gst_details.trim().toUpperCase(),
+        phone: newCustomer.phone.trim() || null,
+        email: newCustomer.email.trim() || null,
+        firm_name: newCustomer.firm_name.trim() || null,
+        address: newCustomer.address.trim() || null,
+        gst_details: newCustomer.gst_details.trim().toUpperCase() || null,
       };
-      if (!sanitized.name || !sanitized.firm_name || !sanitized.phone || !sanitized.email || !sanitized.gst_details || !sanitized.address) {
-        toast.error('Please fill in all required customer fields.');
+      if (!sanitized.name) {
+        toast.error('Please enter the party name.');
         setIsAddingCustomer(false);
         return;
       }
@@ -468,10 +468,10 @@ export default function Billing() {
               />
             </div>
             <div>
-              <label htmlFor="newCustomerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} *</label>
+              <label htmlFor="newCustomerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} (Optional)</label>
               <input 
                 id="newCustomerFirm"
-                type="text" required value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
+                type="text" value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
                 placeholder={t('settings.firmNamePlaceholder')} className="input-field"
               />
             </div>
@@ -479,37 +479,37 @@ export default function Billing() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label htmlFor="newCustomerPhone" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.phoneLabel')} *</label>
+              <label htmlFor="newCustomerPhone" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.phoneLabel')} (Recommended)</label>
               <input 
                 id="newCustomerPhone"
-                type="tel" required value={newCustomer.phone} onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
+                type="tel" value={newCustomer.phone} onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
                 placeholder={t('customers.phonePlaceholder')} className="input-field"
               />
             </div>
             <div>
-              <label htmlFor="newCustomerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} *</label>
+              <label htmlFor="newCustomerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} (Optional)</label>
               <input 
                 id="newCustomerEmail"
-                type="email" required value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
+                type="email" value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
                 placeholder={t('customers.emailPlaceholder')} className="input-field"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="newCustomerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST *</label>
+            <label htmlFor="newCustomerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST (Optional)</label>
             <input 
               id="newCustomerGst"
-              type="text" required value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
+              type="text" value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
               placeholder="e.g. 29ABCDE1234F1Z5" className="input-field uppercase"
             />
           </div>
 
           <div>
-            <label htmlFor="newCustomerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} *</label>
+            <label htmlFor="newCustomerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} (Optional)</label>
             <textarea 
               id="newCustomerAddress"
-              rows="2" required value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
+              rows="2" value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
               placeholder={t('customers.addressPlaceholder')} className="input-field resize-none"
             />
           </div>

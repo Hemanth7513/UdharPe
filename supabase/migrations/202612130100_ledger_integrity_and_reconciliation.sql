@@ -235,7 +235,9 @@ BEGIN
 END;
 $$;
 
--- 7) Upgrade create_bill to SECURITY DEFINER with idempotency & precision check
+-- 7) Drop legacy SECURITY INVOKER overloads and upgrade create_bill to SECURITY DEFINER
+DROP FUNCTION IF EXISTS public.create_bill(uuid, numeric, date, text, text);
+
 CREATE OR REPLACE FUNCTION public.create_bill(
   p_customer_id uuid,
   p_amount numeric,
@@ -318,7 +320,9 @@ $$;
 REVOKE ALL ON FUNCTION public.create_bill(uuid, numeric, date, text, text, uuid, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_bill(uuid, numeric, date, text, text, uuid, boolean) TO authenticated;
 
--- 8) Upgrade record_payment to SECURITY DEFINER with idempotency, precision & allocation rows
+-- 8) Drop legacy SECURITY INVOKER overload and upgrade record_payment to SECURITY DEFINER
+DROP FUNCTION IF EXISTS public.record_payment(uuid, numeric, text, uuid);
+
 CREATE OR REPLACE FUNCTION public.record_payment(
   p_customer_id uuid,
   p_amount numeric,
