@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { isSuperAdminUser } from '../lib/admin';
-import { LayoutDashboard, Users, PlusCircle, ArrowDownRight, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search } from 'lucide-react';
+import { LayoutDashboard, Users, PlusCircle, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search, Sparkles } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import BrandMark from './BrandMark';
 import LanguageSelector from './LanguageSelector';
@@ -24,29 +24,11 @@ export default function AuthLayout() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsCommandOpen((prev) => !prev);
-        return;
-      }
-      if (isAdmin) return;
-      if (e.key === 'F8') {
-        e.preventDefault();
-        navigate('/billing');
-      } else if (e.key === 'F6') {
-        e.preventDefault();
-        navigate('/settlement');
-      } else if (e.key === 'F12') {
-        e.preventDefault();
-        navigate('/settings');
-      } else if (e.altKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        navigate('/dashboard');
-      } else if (e.altKey && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        navigate('/customers');
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isAdmin, navigate]);
+  }, []);
 
   useEffect(() => {
     const fetchUserAndRole = async () => {
@@ -100,11 +82,11 @@ export default function AuthLayout() {
         { name: t('nav.settings'), path: '/settings', icon: Settings },
       ]
     : [
-        { name: t('nav.dashboard'), path: '/dashboard', icon: LayoutDashboard, shortcut: 'Alt+G' },
-        { name: t('nav.customers'), path: '/customers', icon: Users, shortcut: 'Alt+C' },
-        { name: t('nav.raiseBill'), path: '/billing', icon: PlusCircle, shortcut: 'F8' },
-        { name: t('settlement.title', 'Receive Jama'), path: '/settlement', icon: ArrowDownRight, shortcut: 'F6' },
-        { name: t('nav.settings'), path: '/settings', icon: Settings, shortcut: 'F12' },
+        { name: t('nav.dashboard'), path: '/dashboard', icon: LayoutDashboard },
+        { name: t('nav.customers'), path: '/customers', icon: Users },
+        { name: t('nav.raiseBill'), path: '/billing', icon: PlusCircle },
+        { name: 'Subscription', path: '/subscription', icon: Sparkles },
+        { name: t('nav.settings'), path: '/settings', icon: Settings },
       ];
 
   const firmName = isAdmin
@@ -309,42 +291,6 @@ export default function AuthLayout() {
           </motion.div>
         </Suspense>
       </main>
-
-      {/* Tally-style Desktop Function-Key Bar */}
-      {!isAdmin && (
-        <div className="hidden lg:flex fixed bottom-0 left-0 right-0 bg-zinc-900 text-zinc-200 border-t border-zinc-800 z-40 px-6 h-9 items-center justify-center gap-4 text-[12px]">
-          {navItems.map((item) => {
-            const isActive =
-              location.pathname === item.path ||
-              (item.path === '/customers' && location.pathname.startsWith('/customers/'));
-            return (
-              <button
-                key={item.path}
-                type="button"
-                onClick={() => navigate(item.path)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded transition-colors ${
-                  isActive ? 'bg-zinc-700 text-white font-semibold' : 'hover:bg-zinc-800 text-zinc-300'
-                }`}
-              >
-                <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-emerald-400">
-                  {item.shortcut}
-                </kbd>
-                <span>{item.name}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setIsCommandOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded hover:bg-zinc-800 text-zinc-300"
-          >
-            <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-amber-300">
-              {isMac ? '⌘K' : 'Ctrl+K'}
-            </kbd>
-            <span>Go To</span>
-          </button>
-        </div>
-      )}
 
       <CommandPalette
         isOpen={isCommandOpen}
