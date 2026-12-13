@@ -884,7 +884,7 @@ BEGIN
     LIMIT 6
   ) item;
 
-  SELECT COALESCE(jsonb_agg(day_row ORDER BY day_key ASC), '[]'::jsonb)
+  SELECT COALESCE(jsonb_agg(day_row ORDER BY "isoKey" ASC), '[]'::jsonb)
   INTO v_chart
   FROM (
     SELECT
