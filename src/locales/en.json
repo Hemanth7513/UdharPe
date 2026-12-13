@@ -171,8 +171,8 @@
     "amountReceived": "Amount Received (₹)",
     "fullBalance": "Full Balance",
     "halfBalance": "50%",
-    "paymentModeNote": "Payment Mode / Note",
-    "paymentModePlaceholder": "e.g. Cash, PhonePe, GPay, NEFT",
+    "paymentModeNote": "Note (Optional)",
+    "paymentModePlaceholder": "e.g. Bank name, UTR ref, or remarks",
     "submitBtn": "Record Payment",
     "successMsg": "Payment recorded successfully!",
     "noCustomersWithDue": "No customers with pending balance found."

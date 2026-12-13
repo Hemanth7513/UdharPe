@@ -171,8 +171,8 @@
     "amountReceived": "प्राप्त राशि (₹)",
     "fullBalance": "पूरा बकाया",
     "halfBalance": "50%",
-    "paymentModeNote": "भुगतान माध्यम / टिप्पणी",
-    "paymentModePlaceholder": "जैसे: नकद, PhonePe, GPay, NEFT",
+    "paymentModeNote": "टिप्पणी (वैकल्पिक)",
+    "paymentModePlaceholder": "जैसे: बैंक का नाम, UTR या विवरण",
     "submitBtn": "भुगतान दर्ज करें",
     "successMsg": "भुगतान सफलतापूर्वक दर्ज हो गया!",
     "noCustomersWithDue": "बकाया राशि वाला कोई ग्राहक नहीं मिला।"

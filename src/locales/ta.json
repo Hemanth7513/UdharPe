@@ -171,8 +171,8 @@
     "amountReceived": "பெற்ற தொகை (₹)",
     "fullBalance": "முழு நிலுவை",
     "halfBalance": "50%",
-    "paymentModeNote": "கட்டண முறை / குறிப்பு",
-    "paymentModePlaceholder": "எ.கா: ரொக்கம், PhonePe, GPay, NEFT",
+    "paymentModeNote": "குறிப்பு (விருப்பம்)",
+    "paymentModePlaceholder": "எ.கா: வங்கி பெயர், UTR அல்லது குறிப்பு",
     "submitBtn": "வரவு பதிவிடு",
     "successMsg": "வரவு வெற்றிகரமாகப் பதிவு செய்யப்பட்டது!",
     "noCustomersWithDue": "நிலுவைத் தொகை உள்ள வாடிக்கையாளர்கள் யாரும் இல்லை."

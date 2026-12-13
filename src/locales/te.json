@@ -171,8 +171,8 @@
     "amountReceived": "అందుకున్న మొత్తం (₹)",
     "fullBalance": "పూర్తి బాకీ",
     "halfBalance": "50%",
-    "paymentModeNote": "చెల్లింపు విధానం / గమనిక",
-    "paymentModePlaceholder": "ఉదా: నగదు, PhonePe, GPay, NEFT",
+    "paymentModeNote": "గమనిక (ఐచ్ఛికం)",
+    "paymentModePlaceholder": "ఉదా: బ్యాంక్ పేరు, UTR లేదా వివరాలు",
     "submitBtn": "చెల్లింపు నమోదు చేయండి",
     "successMsg": "చెల్లింపు విజయవంతంగా నమోదు చేయబడింది!",
     "noCustomersWithDue": "బాకీ ఉన్న కస్టమర్లు ఎవరూ కనబడలేదు."
