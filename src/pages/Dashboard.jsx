@@ -285,36 +285,6 @@ export default function Dashboard() {
               <span className="text-[13px] text-zinc-400">→</span>
             </button>
           </div>
-
-          {/* Compact Getting Started Guide (only when 0 customers) */}
-          {customerCount === 0 && (
-            <div className="bg-white border border-zinc-300 rounded-lg p-5 space-y-3">
-              <h3 className="text-[15px] font-display font-bold text-zinc-900">{t('dashboard.gettingStarted')}</h3>
-              <div className="space-y-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => navigate('/customers')}
-                  className="w-full p-3 rounded-md border border-zinc-200 hover:border-zinc-400 text-left transition-colors duration-150"
-                >
-                  <div className="text-[13px] font-bold text-zinc-900">1. {t('dashboard.step1')}</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/billing')}
-                  className="w-full p-3 rounded-md border border-zinc-200 hover:border-zinc-400 text-left transition-colors duration-150"
-                >
-                  <div className="text-[13px] font-bold text-zinc-900">2. {t('dashboard.step2')}</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/customers')}
-                  className="w-full p-3 rounded-md border border-zinc-200 hover:border-zinc-400 text-left transition-colors duration-150"
-                >
-                  <div className="text-[13px] font-bold text-zinc-900">3. {t('dashboard.step3')}</div>
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
