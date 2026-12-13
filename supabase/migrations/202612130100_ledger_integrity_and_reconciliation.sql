@@ -660,11 +660,17 @@ DECLARE
   v_uid uuid := auth.uid();
   v_business_id uuid;
   v_month_start timestamptz;
+  v_today_start timestamptz;
   v_today date;
   v_total_outstanding numeric(12,2);
   v_customer_count int;
   v_month_udhar numeric(12,2);
   v_month_received numeric(12,2);
+  v_today_udhar numeric(12,2);
+  v_today_received numeric(12,2);
+  v_today_cash numeric(12,2);
+  v_today_upi numeric(12,2);
+  v_today_other numeric(12,2);
   v_overdue_total numeric(12,2);
   v_overdue_count int;
   v_recent jsonb;
@@ -679,6 +685,7 @@ BEGIN
   ) INTO v_business_id;
 
   v_month_start := date_trunc('month', NOW() AT TIME ZONE p_tz) AT TIME ZONE p_tz;
+  v_today_start := date_trunc('day', NOW() AT TIME ZONE p_tz) AT TIME ZONE p_tz;
   v_today := (NOW() AT TIME ZONE p_tz)::date;
 
   SELECT COALESCE(SUM(total_outstanding), 0), COUNT(*)
@@ -696,6 +703,22 @@ BEGIN
   FROM public.settlements s
   WHERE s.business_id = v_business_id
     AND s.created_at >= v_month_start
+    AND NOT EXISTS (SELECT 1 FROM public.settlement_reversals r WHERE r.settlement_id = s.id);
+
+  SELECT COALESCE(SUM(amount), 0)
+  INTO v_today_udhar
+  FROM public.bills
+  WHERE business_id = v_business_id AND created_at >= v_today_start;
+
+  SELECT
+    COALESCE(SUM(s.amount_paid), 0),
+    COALESCE(SUM(s.amount_paid) FILTER (WHERE s.payment_method = 'cash'), 0),
+    COALESCE(SUM(s.amount_paid) FILTER (WHERE s.payment_method = 'upi'), 0),
+    COALESCE(SUM(s.amount_paid) FILTER (WHERE s.payment_method NOT IN ('cash', 'upi')), 0)
+  INTO v_today_received, v_today_cash, v_today_upi, v_today_other
+  FROM public.settlements s
+  WHERE s.business_id = v_business_id
+    AND s.created_at >= v_today_start
     AND NOT EXISTS (SELECT 1 FROM public.settlement_reversals r WHERE r.settlement_id = s.id);
 
   SELECT COALESCE(SUM(remaining_amount), 0), COUNT(*)
@@ -750,6 +773,11 @@ BEGIN
     'customer_count', v_customer_count,
     'month_udhar', v_month_udhar,
     'month_received', v_month_received,
+    'today_udhar', v_today_udhar,
+    'today_received', v_today_received,
+    'today_cash', v_today_cash,
+    'today_upi', v_today_upi,
+    'today_other', v_today_other,
     'overdue_total', v_overdue_total,
     'overdue_count', v_overdue_count,
     'recent_entries', v_recent

@@ -22,6 +22,13 @@ export default function Dashboard() {
   const [firmName, setFirmName] = useState('Your Business');
   const [ownerName, setOwnerName] = useState('');
   const [customerCount, setCustomerCount] = useState(0);
+  const [todaySummary, setTodaySummary] = useState({
+    udhar: 0,
+    received: 0,
+    cash: 0,
+    upi: 0,
+    other: 0,
+  });
   const [loadError, setLoadError] = useState('');
 
   const fetchDashboardData = useCallback(async () => {
@@ -39,6 +46,13 @@ export default function Dashboard() {
         setCustomerCount(Number(summary.customer_count || 0));
         setPaymentsReceived(Number(summary.month_received || 0));
         setNewUdhar(Number(summary.month_udhar || 0));
+        setTodaySummary({
+          udhar: Number(summary.today_udhar || 0),
+          received: Number(summary.today_received || 0),
+          cash: Number(summary.today_cash || 0),
+          upi: Number(summary.today_upi || 0),
+          other: Number(summary.today_other || 0),
+        });
       }
 
       // Fetch bills & settlements for 30-day chart
@@ -173,6 +187,41 @@ export default function Dashboard() {
               <p className="text-2xl sm:text-3xl font-display font-bold text-zinc-900 tracking-tight truncate">
                 <AnimatedCurrency value={newUdhar} />
               </p>
+            </div>
+          </div>
+
+          {/* Today's Closing Summary (Galla) */}
+          <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm p-6 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 className="text-base font-display font-bold text-zinc-900">Today&apos;s Summary</h2>
+              <span className="text-xs font-medium text-zinc-500">End-of-day closing (IST)</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="rounded-lg bg-zinc-50 border border-zinc-200/70 p-4">
+                <p className="text-xs font-medium text-zinc-500 mb-1">Today&apos;s Udhar Given</p>
+                <p className="text-xl font-display font-bold text-red-600 tabular-nums">
+                  ₹{todaySummary.udhar.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <div className="rounded-lg bg-emerald-50/60 border border-emerald-200/70 p-4">
+                <p className="text-xs font-medium text-emerald-800 mb-1">Today&apos;s Jama Received</p>
+                <p className="text-xl font-display font-bold text-emerald-700 tabular-nums">
+                  ₹{todaySummary.received.toLocaleString('en-IN')}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold text-zinc-600">
+                  <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
+                    Cash: ₹{todaySummary.cash.toLocaleString('en-IN')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
+                    UPI: ₹{todaySummary.upi.toLocaleString('en-IN')}
+                  </span>
+                  {todaySummary.other > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
+                      Bank/Cheque: ₹{todaySummary.other.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
