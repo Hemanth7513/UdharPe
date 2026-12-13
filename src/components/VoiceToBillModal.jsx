@@ -207,6 +207,8 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
           if (data?.error) throw new Error(data.error);
 
           setTranscript(data.transcript || '');
+          const activeLang = data.spoken_language || lang;
+          const activePrompts = getVoicePrompts(activeLang);
 
           // 1. Voice Balance Query
           if (data.intent === 'check_balance') {
@@ -216,19 +218,19 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
               const matched = match.exact || (match.candidates.length === 1 ? match.candidates[0] : null);
               if (matched) {
                 const amtText = `₹${Number(matched.total_outstanding || 0).toLocaleString('en-IN')}`;
-                const spoken = prompts.balanceAnswer(matched.name, amtText);
+                const spoken = activePrompts.balanceAnswer(matched.name, amtText);
                 setBalanceResult({ customer: matched, amountText: amtText, text: spoken });
                 setStage('balance');
-                if (voiceReadback) speakVoicePrompt(spoken, lang);
+                if (voiceReadback) speakVoicePrompt(spoken, activeLang);
                 return;
               }
             }
             const totalShop = customers.reduce((sum, c) => sum + Number(c.total_outstanding || 0), 0);
             const totalText = `₹${totalShop.toLocaleString('en-IN')}`;
-            const spokenTotal = prompts.totalBalanceAnswer(totalText);
+            const spokenTotal = activePrompts.totalBalanceAnswer(totalText);
             setBalanceResult({ customer: null, amountText: totalText, text: spokenTotal });
             setStage('balance');
-            if (voiceReadback) speakVoicePrompt(spokenTotal, lang);
+            if (voiceReadback) speakVoicePrompt(spokenTotal, activeLang);
             return;
           }
 
@@ -240,11 +242,11 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
               amount: data.amount || null,
               note: data.note || null,
             };
-            const question = data.follow_up_prompt || prompts.repeatDefault;
+            const question = data.follow_up_prompt || activePrompts.repeatDefault;
             setFollowUpPrompt(question);
             setStage('needs_info');
             if (voiceReadback) {
-              speakVoicePrompt(question, lang, () => {
+              speakVoicePrompt(question, activeLang, () => {
                 if (isMountedRef.current && isOpenRef.current) {
                   startRecording({ keepContext: true });
                 }
@@ -255,10 +257,10 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
 
           // 3. Unclear / silent
           if (data.status !== 'ready' || !data.action || !data.amount) {
-            const msg = data.follow_up_prompt || prompts.repeatDefault;
+            const msg = data.follow_up_prompt || activePrompts.repeatDefault;
             setUnclearMessage(msg);
             setStage('unclear');
-            if (voiceReadback) speakVoicePrompt(msg, lang);
+            if (voiceReadback) speakVoicePrompt(msg, activeLang);
             return;
           }
 
@@ -276,8 +278,8 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
 
           if (voiceReadback) {
             const spokenCustomer = match.exact?.name || data.customer_name || '';
-            const actionLabel = data.action === 'give_udhar' ? prompts.giveUdhar : prompts.receiveJama;
-            speakVoicePrompt(`${spokenCustomer} ${actionLabel} ₹${data.amount}`, lang);
+            const actionLabel = data.action === 'give_udhar' ? activePrompts.giveUdhar : activePrompts.receiveJama;
+            speakVoicePrompt(`${spokenCustomer} ${actionLabel} ₹${data.amount}`, activeLang);
           }
         } catch (err) {
           if (!isMountedRef.current) return;
@@ -548,8 +550,8 @@ export default function VoiceToBillModal({ isOpen, onClose, onSuccess }) {
         {stage === 'confirm' && (
           <form onSubmit={handleConfirm} className="space-y-4">
             {transcript && (
-              <p className="text-xs text-zinc-500 bg-zinc-50 border border-zinc-200 rounded px-3 py-2">
-                Heard: &ldquo;{transcript}&rdquo;
+              <p className="text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded px-3 py-2">
+                <span className="font-semibold">Understood:</span> &ldquo;{transcript}&rdquo;
               </p>
             )}
 

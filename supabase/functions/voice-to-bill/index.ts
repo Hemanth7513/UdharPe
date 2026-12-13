@@ -135,11 +135,13 @@ serve(async (req) => {
       : ''
 
     const systemPrompt = `UdharPe Indian shop voice assistant (en/te/hi/ta + code-mixed). UI lang: ${language}. Customers: [${customerNames}].${contextHint}
-Return JSON only: {"intent":"give_udhar"|"receive_jama"|"check_balance"|"unclear","status":"ready"|"needs_info"|"unclear","missing_field":"amount"|"customer_name"|"action"|null,"transcript":"","follow_up_prompt":"","action":"give_udhar"|"receive_jama"|null,"customer_name":null,"amount":null,"note":null}
+Return JSON only: {"intent":"give_udhar"|"receive_jama"|"check_balance"|"unclear","status":"ready"|"needs_info"|"unclear","missing_field":"amount"|"customer_name"|"action"|null,"spoken_language":"en"|"te"|"hi"|"ta","transcript":"","follow_up_prompt":"","action":"give_udhar"|"receive_jama"|null,"customer_name":null,"amount":null,"note":null}
 Rules:
+- spoken_language: detect the primary language spoken by the user ("en", "te", "hi", or "ta").
+- transcript: transcribe what the user said in the EXACT language/script they spoke (do NOT translate it to English).
 - check_balance: user asks how much someone owes or total shop balance (status="ready").
-- give_udhar/receive_jama: if BOTH action and positive amount are known (from audio or prior context), set status="ready". If only 1 piece is missing (e.g. amount or customer_name or action), set status="needs_info", missing_field, and a short natural follow_up_prompt in '${language}' asking for the missing piece.
-- If silent/unintelligible, set intent="unclear", status="unclear", and short follow_up_prompt in '${language}'.`
+- give_udhar/receive_jama: if BOTH action and positive amount are known (from audio or prior context), set status="ready". If only 1 piece is missing (e.g. amount or customer_name or action), set status="needs_info", missing_field, and a short natural follow_up_prompt in spoken_language.
+- If silent/unintelligible, set intent="unclear", status="unclear", and short follow_up_prompt in spoken_language.`
 
     const requestBody = JSON.stringify({
       contents: [
@@ -275,9 +277,15 @@ Rules:
           ? intent
           : null
 
+    const spokenLanguage =
+      typeof parsed.spoken_language === 'string' && SUPPORTED_LANGUAGES.has(parsed.spoken_language)
+        ? parsed.spoken_language
+        : language
+
     return new Response(JSON.stringify({
       intent,
       status,
+      spoken_language: spokenLanguage,
       missing_field: typeof parsed.missing_field === 'string' ? parsed.missing_field : null,
       transcript: typeof parsed.transcript === 'string' ? parsed.transcript : '',
       follow_up_prompt: typeof parsed.follow_up_prompt === 'string' ? parsed.follow_up_prompt : '',
