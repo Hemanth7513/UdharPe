@@ -170,6 +170,11 @@ describe('High Matrix: Dashboard Reconciliation, Reminder Recovery, Midnight IST
     const reconCronSql = readRepoFile('supabase', 'migrations', '202612130200_schedule_daily_reconciliation.sql');
     expect(reconCronSql).toMatch(/daily-ledger-reconciliation/);
     expect(reconCronSql).toMatch(/run_daily_reconciliation/);
+
+    const grantsSql = readRepoFile('supabase', 'migrations', '202612130400_grant_authenticated_new_tables.sql');
+    expect(grantsSql).toMatch(/GRANT SELECT ON public\.ledger_annotations TO authenticated/i);
+    expect(grantsSql).toMatch(/GRANT SELECT ON public\.settlement_allocations TO authenticated/i);
+    expect(grantsSql).toMatch(/GRANT SELECT ON public\.settlement_reversals TO authenticated/i);
   });
 
   it('maps timestamps around midnight IST (23:55 IST vs 00:05 IST) to distinct IST dates', () => {
