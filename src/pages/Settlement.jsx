@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { ArrowDownRight, CheckCircle, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { recordPayment, newRequestId, validateMoneyAmount } from '../lib/ledger';
 
 export default function Settlement() {
   const navigate = useNavigate();
@@ -18,8 +19,14 @@ export default function Settlement() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const requestIdRef = useRef(newRequestId());
+
+  useEffect(() => {
+    requestIdRef.current = newRequestId();
+  }, [selectedCustomerId, amount, note, paymentMethod]);
 
   const fetchCustomers = useCallback(async () => {
     try {
@@ -52,26 +59,28 @@ export default function Settlement() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const numericAmount = Number(amount);
-    if (!selectedCustomerId || !numericAmount || numericAmount <= 0) {
-      toast.error('Please select a customer and enter a valid payment amount.');
+    const money = validateMoneyAmount(amount);
+    if (!selectedCustomerId || !money.valid) {
+      toast.error(money.error || 'Please select a customer and enter a valid payment amount.');
       return;
     }
-    if (numericAmount > maxPayable) {
+    if (money.value > maxPayable) {
       toast.error(`Amount exceeds outstanding balance (₹${maxPayable.toLocaleString('en-IN')}).`);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const { error } = await supabase.rpc('record_payment', {
-        p_customer_id: selectedCustomerId,
-        p_amount: numericAmount,
-        p_note: note.trim() || null,
-        p_bill_id: null,
+      await recordPayment({
+        customerId: selectedCustomerId,
+        amount: money.value,
+        note: note.trim() || null,
+        billId: null,
+        requestId: requestIdRef.current,
+        paymentMethod,
       });
 
-      if (error) throw error;
+      requestIdRef.current = newRequestId();
       setSuccess(true);
       setTimeout(() => {
         navigate(`/customers/${selectedCustomerId}`);
@@ -258,6 +267,34 @@ export default function Settlement() {
                     ))}
                 </div>
               )}
+            </div>
+
+            {/* Payment Method */}
+            <div>
+              <span className="block text-[13px] font-semibold text-zinc-800 mb-1.5">
+                Payment Method
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'cash', label: 'Cash' },
+                  { id: 'upi', label: 'UPI' },
+                  { id: 'bank', label: 'Bank' },
+                  { id: 'cheque', label: 'Cheque' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(m.id)}
+                    className={`px-3.5 py-1.5 rounded-md border text-[13px] font-semibold transition-colors ${
+                      paymentMethod === m.id
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Note */}

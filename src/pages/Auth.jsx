@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
 import { isSuperAdminUser } from '../lib/admin';
@@ -10,10 +10,26 @@ import LanguageSelector from '../components/LanguageSelector';
 
 export default function Auth({ isRecovering }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t } = useTranslation();
-  const [authMode, setAuthMode] = useState(isRecovering ? 'update_password' : 'login');
+  const initialMode = isRecovering
+    ? 'update_password'
+    : searchParams.get('mode') === 'signup'
+      ? 'signup'
+      : 'login';
+  const [authMode, setAuthMode] = useState(initialMode);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    const errDesc = searchParams.get('error_description') || new URLSearchParams(hash.replace(/^#/, '')).get('error_description');
+    const errCode = searchParams.get('error_code') || new URLSearchParams(hash.replace(/^#/, '')).get('error_code');
+    if (errCode === 'otp_expired' || (errDesc && errDesc.toLowerCase().includes('expired'))) {
+      setAuthMode('forgot_password');
+      setErrorMsg('Your password reset link has expired. Please request a new one below.');
+    }
+  }, [searchParams]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -350,10 +366,19 @@ export default function Auth({ isRecovering }) {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
-                  {(authMode === 'login' || authMode === 'signup') && (
-                    <p className="mt-2 text-[12px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-md px-3 py-2 font-medium">
-                      Please remember your password — we are working on the Forgot Password feature.
-                    </p>
+                  {authMode === 'login' && (
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('forgot_password');
+                          setErrorMsg('');
+                        }}
+                        className="text-[13px] font-semibold text-zinc-700 hover:text-zinc-900 underline underline-offset-2"
+                      >
+                        {t('auth.forgotPassword', 'Forgot Password?')}
+                      </button>
+                    </div>
                   )}
                 </div>
 

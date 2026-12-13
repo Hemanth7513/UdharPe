@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, RotateCcw } from 'lucide-react';
 import { Tilt3DCard } from '../components/FramerComponents';
 import BrandMark from '../components/BrandMark';
 import LanguageSelector from '../components/LanguageSelector';
@@ -10,6 +11,28 @@ export default function Landing() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const shouldReduceMotion = useReducedMotion();
+
+  const [demoBalance, setDemoBalance] = useState(1000);
+  const [demoLog, setDemoLog] = useState([
+    { id: 1, type: 'udhar', amount: 1000, label: 'Opening Credit · Rice & Oil' },
+  ]);
+
+  const handleDemoUdhar = () => {
+    setDemoBalance((b) => b + 500);
+    setDemoLog((prev) => [{ id: Date.now(), type: 'udhar', amount: 500, label: 'Sale on Udhar' }, ...prev.slice(0, 3)]);
+  };
+
+  const handleDemoJama = () => {
+    if (demoBalance <= 0) return;
+    const amt = Math.min(400, demoBalance);
+    setDemoBalance((b) => b - amt);
+    setDemoLog((prev) => [{ id: Date.now(), type: 'jama', amount: amt, label: 'Payment Received (Jama)' }, ...prev.slice(0, 3)]);
+  };
+
+  const handleDemoReset = () => {
+    setDemoBalance(1000);
+    setDemoLog([{ id: 1, type: 'udhar', amount: 1000, label: 'Opening Credit · Rice & Oil' }]);
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f4f4f5] text-zinc-900">
@@ -47,17 +70,83 @@ export default function Landing() {
             {t('landing.heroSubtitle')}
           </p>
 
-          <motion.button
-            whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
-            transition={{ duration: 0.14 }}
-            onClick={() => navigate('/auth')}
-            className="btn-primary text-[15px] px-7 py-3.5"
-          >
-            {t('landing.ctaPrimary')} <ArrowRight size={18} />
-          </motion.button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <motion.button
+              whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              onClick={() => navigate('/auth?mode=signup')}
+              className="btn-primary text-[15px] px-7 py-3.5"
+            >
+              {t('landing.ctaPrimary')} <ArrowRight size={18} />
+            </motion.button>
+            <a
+              href="#live-demo"
+              className="btn-solid text-[15px] px-6 py-3.5"
+            >
+              Try Demo
+            </a>
+          </div>
         </motion.div>
       </main>
+
+      {/* Interactive Resettable Demo */}
+      <section id="live-demo" className="w-full max-w-3xl mx-auto px-6 pb-10">
+        <div className="bg-white border border-zinc-300 rounded-lg p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5">
+                Interactive Sample Ledger
+              </span>
+              <h2 className="text-lg font-display font-bold text-zinc-900 mt-1">
+                Ramesh Kirana Store
+              </h2>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-zinc-500">Outstanding Balance</p>
+              <p className="text-2xl font-display font-bold text-zinc-900 tabular-nums">
+                ₹{demoBalance.toLocaleString('en-IN')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 py-4">
+            <button
+              type="button"
+              onClick={handleDemoUdhar}
+              className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-semibold"
+            >
+              + Give ₹500 Udhar
+            </button>
+            <button
+              type="button"
+              onClick={handleDemoJama}
+              disabled={demoBalance <= 0}
+              className="px-4 py-2 rounded-md bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold"
+            >
+              - Receive ₹400 Jama
+            </button>
+            <button
+              type="button"
+              onClick={handleDemoReset}
+              className="px-3 py-2 rounded-md border border-zinc-300 text-zinc-700 hover:bg-zinc-100 text-sm font-semibold inline-flex items-center gap-1.5 ml-auto"
+            >
+              <RotateCcw size={14} /> Reset
+            </button>
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-zinc-100">
+            {demoLog.map((item) => (
+              <div key={item.id} className="flex items-center justify-between text-sm py-1">
+                <span className="text-zinc-700">{item.label}</span>
+                <span className={`font-semibold tabular-nums ${item.type === 'udhar' ? 'text-red-600' : 'text-emerald-700'}`}>
+                  {item.type === 'udhar' ? '+' : '-'}₹{item.amount.toLocaleString('en-IN')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {/* Architectural 3-Column Feature Strip */}
       <section className="w-full max-w-7xl mx-auto px-6 pb-10">

@@ -3,12 +3,12 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
-import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight, Mic } from 'lucide-react';
+import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight, AlertTriangle } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import AnimatedCurrency from '../components/AnimatedCurrency';
 import { Tilt3DCard } from '../components/FramerComponents';
-import VoiceToBillModal from '../components/VoiceToBillModal';
 import { getIntlLocale } from '../i18n';
+import { getDashboardSummary } from '../lib/ledger';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -23,109 +23,46 @@ export default function Dashboard() {
   const [firmName, setFirmName] = useState('Your Business');
   const [ownerName, setOwnerName] = useState('');
   const [customerCount, setCustomerCount] = useState(0);
-  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const fetchDashboardData = useCallback(async () => {
     try {
+      setLoadError('');
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user ?? (navigator.onLine ? (await supabase.auth.getUser()).data?.user : null);
       if (!user) return;
       setFirmName(user.user_metadata?.firm_name || 'Your Business');
       setOwnerName((user.user_metadata?.owner_name || '').trim());
 
-      // Fetch customers for total outstanding & count
-      const { data: customersData, error: custError } = await supabase
-        .from('customers')
-        .select('total_outstanding')
-        .eq('business_id', user.id);
-      
-      if (!custError && customersData) {
-        const total = customersData.reduce((sum, cust) => sum + Number(cust.total_outstanding), 0);
-        setTotalOutstanding(total);
-        setCustomerCount(customersData.length);
+      const summary = await getDashboardSummary('Asia/Kolkata');
+      if (summary) {
+        setTotalOutstanding(Number(summary.total_outstanding || 0));
+        setCustomerCount(Number(summary.customer_count || 0));
+        setPaymentsReceived(Number(summary.month_received || 0));
+        setNewUdhar(Number(summary.month_udhar || 0));
+        setRecentBills(Array.isArray(summary.recent_entries) ? summary.recent_entries : []);
       }
 
-      const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-
-      // Fetch payments received this month
-      const { data: settlementsData, error: settError } = await supabase
-        .from('settlements')
-        .select('amount_paid')
-        .eq('business_id', user.id)
-        .gte('created_at', startOfMonth);
-
-      if (!settError && settlementsData) {
-        const received = settlementsData.reduce((sum, s) => sum + Number(s.amount_paid), 0);
-        setPaymentsReceived(received);
-      }
-
-      // Fetch new udhar given this month
-      const { data: udharData, error: udharError } = await supabase
-        .from('bills')
-        .select('amount')
-        .eq('business_id', user.id)
-        .gte('created_at', startOfMonth);
-
-      if (!udharError && udharData) {
-        const given = udharData.reduce((sum, b) => sum + Number(b.amount), 0);
-        setNewUdhar(given);
-      }
-
-      // Fetch recent Udhar bills & Jama settlements
-      const [{ data: billsData }, { data: recentSettsData }] = await Promise.all([
-        supabase
-          .from('bills')
-          .select('id, amount, remaining_amount, created_at, status, customers ( id, name )')
-          .eq('business_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(5),
-        supabase
-          .from('settlements')
-          .select('id, amount_paid, created_at, customers ( id, name )')
-          .eq('business_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(5),
-      ]);
-
-      const combinedRecent = [
-        ...(billsData || []).map((b) => ({
-          id: `bill-${b.id}`,
-          type: 'bill',
-          amount: Number(b.amount),
-          status: b.status,
-          created_at: b.created_at,
-          customers: b.customers,
-        })),
-        ...(recentSettsData || []).map((s) => ({
-          id: `sett-${s.id}`,
-          type: 'payment',
-          amount: Number(s.amount_paid),
-          created_at: s.created_at,
-          customers: s.customers,
-        })),
-      ]
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-        .slice(0, 6);
-
-      setRecentBills(combinedRecent);
-
-      // Fetch all bills for chart (last 30 days)
+      // Fetch bills & settlements for 30-day chart
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       
-      const { data: chartBills } = await supabase
-        .from('bills')
-        .select('amount, created_at')
-        .eq('business_id', user.id)
-        .gte('created_at', thirtyDaysAgo.toISOString())
-        .order('created_at', { ascending: true });
-
-      const { data: chartSettlements } = await supabase
-        .from('settlements')
-        .select('amount_paid, created_at')
-        .eq('business_id', user.id)
-        .gte('created_at', thirtyDaysAgo.toISOString())
-        .order('created_at', { ascending: true });
+      const [{ data: chartBills, error: cbErr }, { data: chartSettlements, error: csErr }] = await Promise.all([
+        supabase
+          .from('bills')
+          .select('amount, created_at')
+          .eq('business_id', user.id)
+          .gte('created_at', thirtyDaysAgo.toISOString())
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('settlements')
+          .select('amount_paid, created_at')
+          .eq('business_id', user.id)
+          .gte('created_at', thirtyDaysAgo.toISOString())
+          .order('created_at', { ascending: true }),
+      ]);
+      if (cbErr) throw cbErr;
+      if (csErr) throw csErr;
 
       // Process chart data by local YYYY-MM-DD key so sorting works across locales & year boundaries
       const dataMap = {};
@@ -151,6 +88,7 @@ export default function Dashboard() {
 
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
+      setLoadError(error.message || 'Unable to load dashboard totals. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -188,28 +126,29 @@ export default function Dashboard() {
           <p className="text-zinc-600 mt-0.5 text-[15px]">{firmName} · {t('dashboard.subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setIsVoiceOpen(true)}
-            className="btn-solid py-2.5 px-4 text-[14px] inline-flex items-center gap-1.5"
-          >
-            <Mic size={16} /> Voice Bill
-          </button>
-          <button
-            onClick={() => navigate('/billing')}
-            className="btn-primary py-2.5 px-5 text-[14px]"
-          >
-            <Plus size={16} /> {t('nav.raiseBill')}
-          </button>
-        </div>
+        <button
+          onClick={() => navigate('/billing')}
+          className="btn-primary py-2.5 px-5 text-[14px] self-start sm:self-auto"
+        >
+          <Plus size={16} /> {t('nav.raiseBill')}
+        </button>
       </header>
 
-      <VoiceToBillModal
-        isOpen={isVoiceOpen}
-        onClose={() => setIsVoiceOpen(false)}
-        onSuccess={fetchDashboardData}
-      />
+      {loadError && (
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-center justify-between gap-4 text-sm text-red-800">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle size={18} className="shrink-0 text-red-600" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchDashboardData}
+            className="px-3 py-1 rounded bg-red-600 text-white font-semibold text-xs hover:bg-red-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Balanced 12-Column Architectural Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

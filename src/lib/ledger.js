@@ -1,0 +1,107 @@
+import { supabase } from './supabase';
+
+export function newRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function validateMoneyAmount(raw) {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) {
+    return { valid: false, value: 0, error: 'Enter a valid positive amount.' };
+  }
+  const rounded = Math.round(num * 100) / 100;
+  if (Math.abs(num - rounded) > 1e-9) {
+    return { valid: false, value: 0, error: 'Amount cannot have more than 2 decimal places.' };
+  }
+  return { valid: true, value: rounded, error: null };
+}
+
+export async function createBill({
+  customerId,
+  amount,
+  dueDate,
+  note = null,
+  billNo = null,
+  requestId = newRequestId(),
+  isOpeningBalance = false,
+}) {
+  const { data, error } = await supabase.rpc('create_bill', {
+    p_customer_id: customerId,
+    p_amount: amount,
+    p_due_date: dueDate,
+    p_note: note,
+    p_bill_no: billNo,
+    p_request_id: requestId,
+    p_is_opening_balance: isOpeningBalance,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function recordPayment({
+  customerId,
+  amount,
+  note = null,
+  billId = null,
+  requestId = newRequestId(),
+  paymentMethod = 'cash',
+}) {
+  const { data, error } = await supabase.rpc('record_payment', {
+    p_customer_id: customerId,
+    p_amount: amount,
+    p_note: note,
+    p_bill_id: billId,
+    p_request_id: requestId,
+    p_payment_method: paymentMethod,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function reversePayment({ settlementId, reason }) {
+  const { data, error } = await supabase.rpc('reverse_payment', {
+    p_settlement_id: settlementId,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function addLedgerAnnotation({ entityType, entityId, note }) {
+  const { data, error } = await supabase.rpc('add_ledger_annotation', {
+    p_entity_type: entityType,
+    p_entity_id: entityId,
+    p_note: note,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function archiveCustomer(customerId) {
+  const { data, error } = await supabase.rpc('archive_customer', {
+    p_customer_id: customerId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function getDashboardSummary(tz = 'Asia/Kolkata') {
+  const { data, error } = await supabase.rpc('get_dashboard_summary', {
+    p_tz: tz,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function reconcileBusinessLedger() {
+  const { data, error } = await supabase.rpc('reconcile_business_ledger');
+  if (error) throw error;
+  return data || [];
+}

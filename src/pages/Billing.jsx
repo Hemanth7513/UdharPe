@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
 import DueDatePicker from '../components/DueDatePicker';
 import { findDuplicateCustomer } from '../lib/customers';
+import { createBill, newRequestId, validateMoneyAmount } from '../lib/ledger';
 
 export default function Billing() {
   const navigate = useNavigate();
@@ -28,6 +29,11 @@ export default function Billing() {
   // Submit State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const requestIdRef = useRef(newRequestId());
+
+  useEffect(() => {
+    requestIdRef.current = newRequestId();
+  }, [selectedCustomerId, amount, description, dueDate]);
 
   // Inline Add Customer State
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
@@ -124,8 +130,9 @@ export default function Billing() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedCustomerId || !amount || isNaN(amount) || Number(amount) <= 0 || !dueDate) {
-      toast.error('Please select a party, valid amount, and a due date.');
+    const money = validateMoneyAmount(amount);
+    if (!selectedCustomerId || !money.valid || !dueDate) {
+      toast.error(money.error || 'Please select a party, valid amount, and a due date.');
       return;
     }
 
@@ -135,18 +142,16 @@ export default function Billing() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
-      const numericAmount = Number(amount);
-
-      const { error: billError } = await supabase.rpc('create_bill', {
-        p_customer_id: selectedCustomerId,
-        p_amount: numericAmount,
-        p_due_date: dueDate,
-        p_note: description || null,
-        p_bill_no: `INV-${Date.now().toString().slice(-6)}`,
+      await createBill({
+        customerId: selectedCustomerId,
+        amount: money.value,
+        dueDate,
+        note: description || null,
+        billNo: `INV-${Date.now().toString().slice(-6)}`,
+        requestId: requestIdRef.current,
       });
 
-      if (billError) throw billError;
-
+      requestIdRef.current = newRequestId();
       setSuccess(true);
       
       // Redirect after 2 seconds

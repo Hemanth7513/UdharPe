@@ -1,16 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
 import { motion } from 'framer-motion';
-import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail } from 'lucide-react';
+import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
-import jsPDF from 'jspdf';
-import 'jspdf-autotable';
 import { exportCsv } from '../lib/csv';
 import { getIntlLocale } from '../i18n';
+import { recordPayment, reversePayment, addLedgerAnnotation, newRequestId, validateMoneyAmount } from '../lib/ledger';
+import { generateCustomerStatementPdf } from '../lib/pdf';
 
 export default function CustomerLedger() {
   const { id } = useParams();
@@ -27,13 +27,24 @@ export default function CustomerLedger() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedBillForPayment, setSelectedBillForPayment] = useState(null);
+  const paymentRequestIdRef = useRef(newRequestId());
 
-  // Edit Transaction State
+  useEffect(() => {
+    paymentRequestIdRef.current = newRequestId();
+  }, [paymentAmount, paymentNote, paymentMethod, selectedBillForPayment, isPaymentModalOpen]);
+
+  // Append-only Note Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [editNote, setEditNote] = useState('');
+
+  // Reverse Payment Modal State
+  const [isReverseModalOpen, setIsReverseModalOpen] = useState(false);
+  const [reversingSettlement, setReversingSettlement] = useState(null);
+  const [reverseReason, setReverseReason] = useState('');
 
   // Email state
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
@@ -67,22 +78,65 @@ export default function CustomerLedger() {
         
       if (billsError) throw billsError;
 
-      // 3. Fetch Settlements (Payments received)
-      let settlementsData = [];
-      const { data: sData, error: sError } = await supabase
-        .from('settlements')
-        .select('id, amount_paid, note, created_at')
-        .eq('customer_id', id)
-        .eq('business_id', user.id);
+      // 3. Fetch Settlements, Reversals, Allocations, and Annotations
+      const [
+        { data: sData, error: sError },
+        { data: revData },
+        { data: allocData },
+        { data: annData },
+      ] = await Promise.all([
+        supabase
+          .from('settlements')
+          .select('id, amount_paid, note, created_at, payment_method')
+          .eq('customer_id', id)
+          .eq('business_id', user.id),
+        supabase
+          .from('settlement_reversals')
+          .select('settlement_id, reason, created_at')
+          .eq('business_id', user.id),
+        supabase
+          .from('settlement_allocations')
+          .select('settlement_id, bill_id, allocated_amount, bills(bill_no)')
+          .eq('business_id', user.id),
+        supabase
+          .from('ledger_annotations')
+          .select('entity_type, entity_id, note, created_at')
+          .eq('business_id', user.id)
+          .order('created_at', { ascending: true }),
+      ]);
 
-      if (!sError) {
-          settlementsData = sData;
-      }
+      const settlementsData = !sError && sData ? sData : [];
+      const reversalBySettlement = new Map((revData || []).map((r) => [r.settlement_id, r]));
+      const allocationsBySettlement = new Map();
+      (allocData || []).forEach((a) => {
+        const list = allocationsBySettlement.get(a.settlement_id) || [];
+        list.push(a);
+        allocationsBySettlement.set(a.settlement_id, list);
+      });
+      const annotationsByKey = new Map();
+      (annData || []).forEach((a) => {
+        const key = `${a.entity_type}:${a.entity_id}`;
+        const list = annotationsByKey.get(key) || [];
+        list.push(a);
+        annotationsByKey.set(key, list);
+      });
 
       // 4. Combine and Sort by Date (chronological first to compute running balance)
       const combined = [
-        ...(billsData || []).map(b => ({ ...b, type: 'bill', amount: Number(b.amount) })),
-        ...settlementsData.map(s => ({ ...s, type: 'payment', amount: Number(s.amount_paid) }))
+        ...(billsData || []).map((b) => ({
+          ...b,
+          type: 'bill',
+          amount: Number(b.amount),
+          annotations: annotationsByKey.get(`bill:${b.id}`) || [],
+        })),
+        ...settlementsData.map((s) => ({
+          ...s,
+          type: 'payment',
+          amount: Number(s.amount_paid),
+          reversal: reversalBySettlement.get(s.id) || null,
+          allocations: allocationsBySettlement.get(s.id) || [],
+          annotations: annotationsByKey.get(`settlement:${s.id}`) || [],
+        })),
       ];
 
       // Sort chronological (oldest to newest) to compute balance tally
@@ -91,7 +145,7 @@ export default function CustomerLedger() {
       combined.forEach(t => {
         if (t.type === 'bill') {
           currentTally += t.amount;
-        } else {
+        } else if (!t.reversal) {
           currentTally = Math.max(0, currentTally - t.amount);
         }
         t.runningBalance = currentTally;
@@ -115,8 +169,9 @@ export default function CustomerLedger() {
 
   const handleRecordPayment = async (e) => {
     e.preventDefault();
-    if (!paymentAmount || isNaN(paymentAmount) || Number(paymentAmount) <= 0) {
-      toast.error('Please enter a valid amount.');
+    const money = validateMoneyAmount(paymentAmount);
+    if (!money.valid) {
+      toast.error(money.error || 'Please enter a valid amount.');
       return;
     }
 
@@ -126,7 +181,7 @@ export default function CustomerLedger() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
-      const numericAmount = Number(paymentAmount);
+      const numericAmount = money.value;
 
       if (selectedBillForPayment) {
         if (numericAmount > Number(selectedBillForPayment.remaining_amount)) {
@@ -138,19 +193,21 @@ export default function CustomerLedger() {
         }
       }
 
-      const { error: paymentError } = await supabase.rpc('record_payment', {
-        p_customer_id: id,
-        p_amount: numericAmount,
-        p_note: paymentNote || null,
-        p_bill_id: selectedBillForPayment?.id || null,
+      await recordPayment({
+        customerId: id,
+        amount: numericAmount,
+        note: paymentNote || null,
+        billId: selectedBillForPayment?.id || null,
+        requestId: paymentRequestIdRef.current,
+        paymentMethod,
       });
 
-      if (paymentError) throw paymentError;
-
+      paymentRequestIdRef.current = newRequestId();
       setIsPaymentModalOpen(false);
       setSelectedBillForPayment(null);
       setPaymentAmount('');
       setPaymentNote('');
+      setPaymentMethod('cash');
       toast.success('Payment recorded successfully!');
       fetchLedger();
 
@@ -161,22 +218,49 @@ export default function CustomerLedger() {
     }
   };
 
-  const handleEditTransaction = async (e) => {
+  const handleAddAnnotation = async (e) => {
     e.preventDefault();
+    if (!editNote.trim()) {
+      toast.error('Please enter a note.');
+      return;
+    }
     setIsSubmitting(true);
     try {
-      const table = editingTransaction.type === 'bill' ? 'bills' : 'settlements';
-      const { error } = await supabase
-        .from(table)
-        .update({ note: editNote })
-        .eq('id', editingTransaction.id);
+      await addLedgerAnnotation({
+        entityType: editingTransaction.type === 'bill' ? 'bill' : 'settlement',
+        entityId: editingTransaction.id,
+        note: editNote,
+      });
 
-      if (error) throw error;
-      
-      toast.success('Note updated successfully!');
+      toast.success('Note added to ledger!');
       setIsEditModalOpen(false);
       setEditingTransaction(null);
-      fetchLedger(); // Refresh
+      setEditNote('');
+      fetchLedger();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReversePayment = async (e) => {
+    e.preventDefault();
+    if (!reverseReason.trim()) {
+      toast.error('Please enter a reason for reversing this payment.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await reversePayment({
+        settlementId: reversingSettlement.id,
+        reason: reverseReason,
+      });
+      toast.success('Payment reversed and bill balances restored.');
+      setIsReverseModalOpen(false);
+      setReversingSettlement(null);
+      setReverseReason('');
+      fetchLedger();
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -185,57 +269,44 @@ export default function CustomerLedger() {
   };
 
   const handleWhatsAppRemind = () => {
-    toast('WhatsApp Reminders are coming in our Subscription plan — we are working on it!', {
-      icon: '✨',
-    });
-    navigate('/subscription');
+    if (!customer) return;
+    const outstanding = Number(customer.total_outstanding || 0);
+    if (outstanding <= 0) {
+      toast('This customer has ₹0 outstanding balance.');
+      return;
+    }
+    const amtText = `₹${outstanding.toLocaleString('en-IN')}`;
+    const lang = i18n.language || 'en';
+    const messages = {
+      te: `నమస్తే ${customer.name} గారు, మీ ఖాతాలో ${amtText} బాకీ ఉంది. దయచేసి వీలైనంత త్వరగా చెల్లించగలరు. - UdharPe`,
+      hi: `नमस्ते ${customer.name} जी, आपका ${amtText} बकाया है। कृपया जल्द भुगतान करें। - UdharPe`,
+      ta: `வணக்கம் ${customer.name}, உங்கள் கணக்கில் ${amtText} நிலுவையில் உள்ளது. தயவுசெய்து விரைவில் செலுத்தவும். - UdharPe`,
+      en: `Namaste ${customer.name}, a gentle reminder that your pending balance is ${amtText}. Please settle at your convenience. - UdharPe`,
+    };
+    const text = encodeURIComponent(messages[lang] || messages.en);
+    const digits = (customer.phone || '').replace(/\D/g, '');
+    const waPhone = digits.length === 10 ? `91${digits}` : digits;
+    const url = waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const generatePDF = (returnBase64 = false) => {
+  const generatePDF = async (returnBase64 = false) => {
     if (!customer || transactions.length === 0) {
       if (!returnBase64) toast.error("No data to generate PDF.");
       return null;
     }
-    
-    const doc = new jsPDF();
-    
-    // Header
-    doc.setFontSize(22);
-    doc.text("Khata Statement", 14, 20);
-    
-    doc.setFontSize(12);
-    doc.text(`Party / Customer Name: ${customer.name}`, 14, 30);
-    if (customer.phone) doc.text(`Phone: ${customer.phone}`, 14, 37);
-    doc.text(`Total Outstanding (Baki): Rs. ${Number(customer.total_outstanding).toLocaleString('en-IN')}`, 14, 44);
-    
-    // Table
-    const tableColumn = ["Date", "Entry Type", "Remarks / Note", "Amount (Rs.)"];
-    const tableRows = [];
 
-    transactions.forEach(t => {
-      const date = new Date(t.created_at).toLocaleDateString('en-IN');
-      const type = t.type === 'bill' ? 'Udhar (Given)' : 'Jama (Received)';
-      const amount = `Rs. ${t.amount.toLocaleString('en-IN')}`;
-      tableRows.push([date, type, t.note || '-', amount]);
+    const base64 = await generateCustomerStatementPdf({
+      customer,
+      transactions,
+      intlLocale,
+      returnBase64: returnBase64 === true,
     });
-
-    doc.autoTable({
-      head: [tableColumn],
-      body: tableRows,
-      startY: 50,
-      theme: 'grid',
-      styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [24, 24, 27] }
-    });
-
     if (returnBase64 === true) {
-      // Return base64 string without data:application/pdf;base64, prefix for Resend
-      const dataUri = doc.output('datauristring');
-      return dataUri.split(',')[1];
-    } else {
-      doc.save(`${customer.name.replace(/\s+/g, '_')}_Statement.pdf`);
-      toast.success("PDF Statement downloaded!");
+      return base64;
     }
+    toast.success("PDF Statement downloaded!");
+    return null;
   };
 
   const handleExportExcel = () => {
@@ -327,7 +398,7 @@ export default function CustomerLedger() {
     }
 
     setIsSendingEmail(true);
-    const pdfBase64 = generatePDF(true);
+    const pdfBase64 = await generatePDF(true);
     if (!pdfBase64) {
       setIsSendingEmail(false);
       return;
@@ -529,6 +600,16 @@ export default function CustomerLedger() {
                 <div>
                   <h4 className="font-display font-bold text-zinc-900 text-[16px] flex items-center gap-2.5 flex-wrap">
                     <span>{tx.type === 'bill' ? (tx.bill_no || t('dashboard.udharGiven')) : t('dashboard.jamaReceived')}</span>
+                    {tx.type === 'payment' && tx.payment_method && (
+                      <span className="text-[11px] uppercase tracking-wide font-semibold px-2 py-0.5 rounded bg-zinc-100 text-zinc-600">
+                        {tx.payment_method}
+                      </span>
+                    )}
+                    {tx.type === 'payment' && tx.reversal && (
+                      <span className="text-[12px] font-semibold px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                        Reversed
+                      </span>
+                    )}
                     {tx.type === 'bill' && tx.status === 'paid' && (
                       <span className="text-[13px] font-semibold text-emerald-700">· {t('common.paid')}</span>
                     )}
@@ -547,22 +628,55 @@ export default function CustomerLedger() {
                       "{tx.note}"
                     </p>
                   )}
+                  {tx.type === 'payment' && tx.allocations?.length > 0 && (
+                    <p className="text-[12px] text-zinc-500 mt-1">
+                      Applied to: {tx.allocations.map((a) => `${a.bills?.bill_no || 'Bill'} (₹${Number(a.allocated_amount).toLocaleString('en-IN')})`).join(', ')}
+                    </p>
+                  )}
+                  {tx.type === 'payment' && tx.reversal && (
+                    <p className="text-[12px] text-red-600 font-medium mt-1">
+                      Reversed: {tx.reversal.reason}
+                    </p>
+                  )}
+                  {tx.annotations?.length > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      {tx.annotations.map((ann, idx) => (
+                        <p key={idx} className="text-[12px] text-zinc-600 bg-zinc-50 border border-zinc-200 rounded px-2 py-1">
+                          Note: {ann.note}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                   {tx.type === 'bill' && tx.remaining_amount > 0 && (
                     <p className="text-[13px] text-red-600 font-semibold mt-1.5 tabular-nums">
                       {t('ledger.balanceDue')}: ₹{Number(tx.remaining_amount).toLocaleString('en-IN')}
                     </p>
                   )}
 
-                  <button
-                    onClick={() => {
-                      setEditingTransaction(tx);
-                      setEditNote(tx.note || '');
-                      setIsEditModalOpen(true);
-                    }}
-                    className="mt-2 text-[13px] font-semibold text-zinc-500 hover:text-zinc-900 transition-colors duration-150 block"
-                  >
-                    {t('ledger.editNote')}
-                  </button>
+                  <div className="mt-2 flex items-center gap-4">
+                    <button
+                      onClick={() => {
+                        setEditingTransaction(tx);
+                        setEditNote('');
+                        setIsEditModalOpen(true);
+                      }}
+                      className="text-[13px] font-semibold text-zinc-500 hover:text-zinc-900 transition-colors duration-150"
+                    >
+                      Add Note
+                    </button>
+                    {tx.type === 'payment' && !tx.reversal && (
+                      <button
+                        onClick={() => {
+                          setReversingSettlement(tx);
+                          setReverseReason('');
+                          setIsReverseModalOpen(true);
+                        }}
+                        className="text-[13px] font-semibold text-red-600 hover:text-red-800 transition-colors duration-150 inline-flex items-center gap-1"
+                      >
+                        <RotateCcw size={13} /> Reverse
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="text-left sm:text-right w-full sm:w-auto flex flex-row sm:flex-col justify-between sm:items-end items-center">
@@ -663,13 +777,37 @@ export default function CustomerLedger() {
             })()}
           </div>
           <div>
+            <span className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
+              Payment Method
+            </span>
+            <div className="flex flex-wrap gap-2 mb-4">
+              {[
+                { id: 'cash', label: 'Cash' },
+                { id: 'upi', label: 'UPI' },
+                { id: 'bank', label: 'Bank' },
+                { id: 'cheque', label: 'Cheque' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPaymentMethod(m.id)}
+                  className={`px-3 py-1.5 rounded-md border text-xs font-semibold ${
+                    paymentMethod === m.id
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-700'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <label htmlFor="paymentNote" className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
               Note (Optional)
             </label>
             <input 
               id="paymentNote"
               type="text" value={paymentNote} onChange={e => setPaymentNote(e.target.value)}
-              placeholder="e.g. Cash, UPI, etc." className="input-field"
+              placeholder="e.g. Paid at counter, UPI ref..." className="input-field"
             />
           </div>
 
@@ -679,21 +817,47 @@ export default function CustomerLedger() {
         </form>
       </Modal>
 
-      {/* Edit Transaction Note Modal */}
-      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Edit Note">
-        <form onSubmit={handleEditTransaction} className="space-y-5">
+      {/* Append-only Note Modal */}
+      <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} title="Add Ledger Note">
+        <form onSubmit={handleAddAnnotation} className="space-y-5">
           <div>
             <label htmlFor="editNote" className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
-              Transaction Note
+              Annotation Note
             </label>
             <input 
               id="editNote"
               type="text" value={editNote} onChange={e => setEditNote(e.target.value)}
-              placeholder="e.g. Cash, UPI, etc." className="input-field"
+              placeholder="Add a clarification note (append-only)..." className="input-field" required
             />
           </div>
           <button type="submit" disabled={isSubmitting} className="btn-solid w-full mt-4">
-            {isSubmitting ? 'Updating...' : 'Update Note'}
+            {isSubmitting ? 'Saving...' : 'Save Note'}
+          </button>
+        </form>
+      </Modal>
+
+      {/* Reverse Payment Modal */}
+      <Modal isOpen={isReverseModalOpen} onClose={() => setIsReverseModalOpen(false)} title="Reverse Payment">
+        <form onSubmit={handleReversePayment} className="space-y-5">
+          <p className="text-sm text-zinc-600">
+            Reversing this ₹{Number(reversingSettlement?.amount || 0).toLocaleString('en-IN')} payment will restore the customer&apos;s balance and reopen the allocated bills. The original payment stays in the audit log.
+          </p>
+          <div>
+            <label htmlFor="reverseReason" className="block text-sm font-bold text-neu-heading mb-2 pl-1 uppercase tracking-wide">
+              Reason for Reversal *
+            </label>
+            <input
+              id="reverseReason"
+              type="text"
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              placeholder="e.g. Wrong customer selected, bounced cheque..."
+              className="input-field"
+              required
+            />
+          </div>
+          <button type="submit" disabled={isSubmitting} className="w-full py-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
+            {isSubmitting ? 'Reversing...' : 'Confirm Reversal'}
           </button>
         </form>
       </Modal>

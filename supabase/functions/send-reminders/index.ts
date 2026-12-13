@@ -53,7 +53,7 @@ serve(async (req) => {
         bill_no,
         due_date,
         business_id,
-        customers ( id, name, email )
+        customers ( id, name, email, archived_at, reminder_opt_out, reminder_paused_until, total_outstanding )
       `)
       .in('status', ['pending', 'partial'])
       .lt('due_date', today)
@@ -68,28 +68,80 @@ serve(async (req) => {
       })
     }
 
-    const businessIds = [...new Set(overdueBills.map((b) => b.business_id).filter(Boolean))]
+    const groups = new Map<string, {
+      business_id: string
+      customer: { id: string; name: string; email: string }
+      bills: Array<{ id: string; bill_no: string | null; due_date: string; remaining_amount: number }>
+      totalRemaining: number
+    }>()
+
+    for (const bill of overdueBills) {
+      const cust = bill.customers
+      if (!cust || !cust.email) continue
+      if (cust.archived_at) continue
+      if (cust.reminder_opt_out) continue
+      if (cust.reminder_paused_until && cust.reminder_paused_until >= today) continue
+      if (Number(cust.total_outstanding) <= 0 || Number(bill.remaining_amount) <= 0) continue
+
+      const key = `${bill.business_id}:${cust.id}`
+      const existing = groups.get(key) || {
+        business_id: bill.business_id,
+        customer: { id: cust.id, name: cust.name, email: cust.email },
+        bills: [],
+        totalRemaining: 0,
+      }
+      existing.bills.push({
+        id: bill.id,
+        bill_no: bill.bill_no,
+        due_date: bill.due_date,
+        remaining_amount: Number(bill.remaining_amount),
+      })
+      existing.totalRemaining += Number(bill.remaining_amount)
+      groups.set(key, existing)
+    }
+
+    const businessIds = [...new Set([...groups.values()].map((g) => g.business_id))]
     const { data: profiles } = await supabaseClient
       .from('profiles')
       .select('id, firm_name')
       .in('id', businessIds)
-
     const firmMap = new Map((profiles || []).map((p) => [p.id, p.firm_name]))
 
-    const emailsToSend = overdueBills
-      .filter((bill) => bill.customers && bill.customers.email && Number(bill.remaining_amount) > 0)
-      .map((bill) => {
-        const firmName = firmMap.get(bill.business_id) || 'A Business'
-        const remaining = Number(bill.remaining_amount).toLocaleString('en-IN')
-        const rendered = renderPendingBillEmail({
-          customerName: bill.customers.name,
-          firmName,
-          amountFormatted: remaining,
-          billNo: bill.bill_no || undefined,
-          dueDate: bill.due_date || undefined,
-        })
+    const { data: sentToday } = await supabaseClient
+      .from('reminder_delivery_logs')
+      .select('business_id, customer_id')
+      .eq('channel', 'email')
+      .eq('sent_on_date', today)
+      .eq('status', 'sent')
 
-        return fetch('https://api.resend.com/emails', {
+    const alreadySentKeys = new Set((sentToday || []).map((r) => `${r.business_id}:${r.customer_id}`))
+
+    let sentCount = 0
+    let attemptedCount = 0
+
+    for (const [key, group] of groups.entries()) {
+      if (alreadySentKeys.has(key) || group.totalRemaining <= 0) continue
+      attemptedCount += 1
+
+      const firmName = firmMap.get(group.business_id) || 'A Business'
+      const amountFormatted = group.totalRemaining.toLocaleString('en-IN')
+      const breakdown = group.bills
+        .map((b) => `${b.bill_no || 'Bill'} (due ${b.due_date}): ₹${b.remaining_amount.toLocaleString('en-IN')}`)
+        .join(' | ')
+
+      const rendered = renderPendingBillEmail({
+        customerName: group.customer.name,
+        firmName,
+        amountFormatted,
+        billNo: group.bills.length === 1 ? (group.bills[0].bill_no || undefined) : `${group.bills.length} overdue bills (${breakdown})`,
+        dueDate: group.bills.length === 1 ? group.bills[0].due_date : undefined,
+      })
+
+      let status: 'sent' | 'failed' = 'failed'
+      let errorMessage: string | null = null
+
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -97,24 +149,43 @@ serve(async (req) => {
           },
           body: JSON.stringify({
             from: FROM_EMAIL,
-            to: bill.customers.email,
+            to: group.customer.email,
             subject: rendered.subject,
             html: rendered.html,
           }),
         })
-      })
+        if (res.ok) {
+          status = 'sent'
+          sentCount += 1
+        } else {
+          errorMessage = `HTTP ${res.status}`
+        }
+      } catch (err) {
+        errorMessage = (err as Error).message
+      }
 
-    const results = await Promise.allSettled(emailsToSend)
-    const successful = results.filter((r) => r.status === 'fulfilled' && (r.value as Response).ok).length
+      await supabaseClient
+        .from('reminder_delivery_logs')
+        .upsert({
+          business_id: group.business_id,
+          customer_id: group.customer.id,
+          channel: 'email',
+          bill_ids: group.bills.map((b) => b.id),
+          total_amount: group.totalRemaining,
+          status,
+          sent_on_date: today,
+          error_message: errorMessage,
+        }, { onConflict: 'business_id,customer_id,channel,sent_on_date' })
+    }
 
     return new Response(JSON.stringify({
-      message: `Successfully sent ${successful} out of ${emailsToSend.length} reminders.`,
+      message: `Successfully sent ${sentCount} grouped reminder(s) out of ${attemptedCount} eligible customer(s).`,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     })
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: (error as Error).message }), {
       headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' },
       status: 400,
     })

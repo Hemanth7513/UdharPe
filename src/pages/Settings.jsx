@@ -8,6 +8,7 @@ import { Settings as SettingsIcon, LogOut, User, Mail, Briefcase, Edit2, Save, X
 import toast from 'react-hot-toast';
 import LanguageSelector from '../components/LanguageSelector';
 import SecurityControlsCard from '../components/SecurityControlsCard';
+import MerchantFeedbackCard from '../components/MerchantFeedbackCard';
 import { getMerchantPrefs, saveMerchantPrefs } from '../lib/preferences';
 import { exportCsv } from '../lib/csv';
 
@@ -825,6 +826,7 @@ export default function Settings() {
             </form>
           </section>
           <SecurityControlsCard />
+          <MerchantFeedbackCard />
         </div>
       </div>
       )}

@@ -10,6 +10,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { Tilt3DCard, FadeInContainer, FadeInItem } from '../components/FramerComponents';
 import { findDuplicateCustomer } from '../lib/customers';
 import { exportCsv } from '../lib/csv';
+import { createBill, newRequestId, validateMoneyAmount } from '../lib/ledger';
 
 export default function Customers() {
   const navigate = useNavigate();
@@ -22,7 +23,7 @@ export default function Customers() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState('add'); // 'add' or 'edit'
   const [editingId, setEditingId] = useState(null);
-  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '' });
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchCustomers = useCallback(async () => {
@@ -38,7 +39,7 @@ export default function Customers() {
         .order('name', { ascending: true });
 
       if (error) throw error;
-      setCustomers(data || []);
+      setCustomers((data || []).filter((c) => !c.archived_at));
     } catch (error) {
       console.error('Error fetching customers:', error);
     } finally {
@@ -65,16 +66,27 @@ export default function Customers() {
 
       const sanitized = {
         name: newCustomer.name.trim(),
-        phone: newCustomer.phone.trim(),
-        email: newCustomer.email.trim(),
-        firm_name: newCustomer.firm_name.trim(),
-        address: newCustomer.address.trim(),
-        gst_details: newCustomer.gst_details.trim().toUpperCase(),
+        phone: newCustomer.phone.trim() || null,
+        email: newCustomer.email.trim() || null,
+        firm_name: newCustomer.firm_name.trim() || null,
+        address: newCustomer.address.trim() || null,
+        gst_details: newCustomer.gst_details.trim().toUpperCase() || null,
       };
-      if (!sanitized.name || !sanitized.firm_name || !sanitized.phone || !sanitized.email || !sanitized.gst_details || !sanitized.address) {
-        toast.error('Please fill in all required customer fields.');
+      if (!sanitized.name) {
+        toast.error('Please enter the customer name.');
         setIsSubmitting(false);
         return;
+      }
+
+      let openingAmt = 0;
+      if (newCustomer.opening_balance && String(newCustomer.opening_balance).trim() !== '') {
+        const money = validateMoneyAmount(newCustomer.opening_balance);
+        if (!money.valid) {
+          toast.error(money.error || 'Enter a valid opening balance.');
+          setIsSubmitting(false);
+          return;
+        }
+        openingAmt = money.value;
       }
 
       const { data, error } = await supabase
@@ -87,14 +99,27 @@ export default function Customers() {
 
       if (error) throw error;
 
-      // Add to local state
-      if (data && data.length > 0) {
-        setCustomers(prev => [...prev, data[0]].sort((a, b) => a.name.localeCompare(b.name)));
+      const created = data?.[0];
+      if (created && openingAmt > 0) {
+        const today = new Date().toISOString().split('T')[0];
+        await createBill({
+          customerId: created.id,
+          amount: openingAmt,
+          dueDate: today,
+          note: 'Opening Balance',
+          requestId: newRequestId(),
+          isOpeningBalance: true,
+        });
+        created.total_outstanding = openingAmt;
+      }
+
+      if (created) {
+        setCustomers(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       }
       
       // Close modal and reset form
       setIsModalOpen(false);
-      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '' });
+      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
       toast.success(t('customers.customerAdded'));
     } catch (error) {
       toast.error(error.message);
@@ -115,14 +140,14 @@ export default function Customers() {
     try {
       const sanitized = {
         name: newCustomer.name.trim(),
-        phone: newCustomer.phone.trim(),
-        email: newCustomer.email.trim(),
-        firm_name: newCustomer.firm_name.trim(),
-        address: newCustomer.address.trim(),
-        gst_details: newCustomer.gst_details.trim().toUpperCase(),
+        phone: newCustomer.phone.trim() || null,
+        email: newCustomer.email.trim() || null,
+        firm_name: newCustomer.firm_name.trim() || null,
+        address: newCustomer.address.trim() || null,
+        gst_details: newCustomer.gst_details.trim().toUpperCase() || null,
       };
-      if (!sanitized.name || !sanitized.firm_name || !sanitized.phone || !sanitized.email || !sanitized.gst_details || !sanitized.address) {
-        toast.error('Please fill in all required customer fields.');
+      if (!sanitized.name) {
+        toast.error('Please enter the customer name.');
         setIsSubmitting(false);
         return;
       }
@@ -150,7 +175,7 @@ export default function Customers() {
   const openAddModal = () => {
     setModalMode('add');
     setEditingId(null);
-    setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '' });
+    setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
     setIsModalOpen(true);
   };
 
@@ -338,10 +363,10 @@ export default function Customers() {
               />
             </div>
             <div>
-              <label htmlFor="customerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} *</label>
+              <label htmlFor="customerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} (Optional)</label>
               <input 
                 id="customerFirm"
-                type="text" required value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
+                type="text" value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
                 placeholder={t('settings.firmNamePlaceholder')} className="input-field"
               />
             </div>
@@ -349,37 +374,53 @@ export default function Customers() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label htmlFor="customerPhone" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.phoneLabel')} *</label>
+              <label htmlFor="customerPhone" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.phoneLabel')} (Recommended)</label>
               <input 
                 id="customerPhone"
-                type="tel" required value={newCustomer.phone} onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
+                type="tel" value={newCustomer.phone} onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
                 placeholder={t('customers.phonePlaceholder')} className="input-field"
               />
             </div>
             <div>
-              <label htmlFor="customerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} *</label>
+              <label htmlFor="customerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} (Optional)</label>
               <input 
                 id="customerEmail"
-                type="email" required value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
+                type="email" value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
                 placeholder={t('customers.emailPlaceholder')} className="input-field"
               />
             </div>
           </div>
 
+          {modalMode === 'add' && (
+            <div>
+              <label htmlFor="openingBalance" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">Opening Balance ₹ (Optional)</label>
+              <input
+                id="openingBalance"
+                type="number"
+                step="0.01"
+                min="0"
+                value={newCustomer.opening_balance}
+                onChange={e => setNewCustomer({...newCustomer, opening_balance: e.target.value})}
+                placeholder="0.00"
+                className="input-field"
+              />
+            </div>
+          )}
+
           <div>
-            <label htmlFor="customerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST *</label>
+            <label htmlFor="customerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST (Optional)</label>
             <input 
               id="customerGst"
-              type="text" required value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
+              type="text" value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
               placeholder="e.g. 29ABCDE1234F1Z5" className="input-field uppercase"
             />
           </div>
 
           <div>
-            <label htmlFor="customerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} *</label>
+            <label htmlFor="customerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} (Optional)</label>
             <textarea 
               id="customerAddress"
-              rows="2" required value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
+              rows="2" value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
               placeholder={t('customers.addressPlaceholder')} className="input-field resize-none"
             />
           </div>
