@@ -9,7 +9,7 @@ import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { exportCsv } from '../lib/csv';
 import { getIntlLocale } from '../i18n';
-import { recordPayment, reversePayment, addLedgerAnnotation, newRequestId, validateMoneyAmount } from '../lib/ledger';
+import { recordPayment, reversePayment, addLedgerAnnotation, newRequestId, validateMoneyAmount, fetchAllPaged, fetchByIdChunks } from '../lib/ledger';
 import { generateCustomerStatementPdf } from '../lib/pdf';
 
 export default function CustomerLedger() {
@@ -23,6 +23,7 @@ export default function CustomerLedger() {
   const [loading, setLoading] = useState(true);
   const [ledgerError, setLedgerError] = useState('');
   const [ledgerFilter, setLedgerFilter] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(50);
 
   // Payment Modal State
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -72,61 +73,63 @@ export default function CustomerLedger() {
       setCustomer(custData);
 
       // 2. Fetch Bills (Udhar given)
-      const { data: billsData, error: billsError } = await supabase
-        .from('bills')
-        .select('id, amount, note, created_at, bill_no, remaining_amount, status')
-        .eq('customer_id', id)
-        .eq('business_id', user.id);
-        
-      if (billsError) throw billsError;
+      // 2. Fetch Bills scoped to this customer (paged to avoid 1,000-row PostgREST truncation)
+      const billsData = await fetchAllPaged((from, to) =>
+        supabase
+          .from('bills')
+          .select('id, amount, note, created_at, bill_no, remaining_amount, status')
+          .eq('customer_id', id)
+          .eq('business_id', user.id)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
 
-      // 3. Fetch Settlements scoped to this customer
-      const { data: sData, error: sError } = await supabase
-        .from('settlements')
-        .select('id, amount_paid, note, created_at, payment_method')
-        .eq('customer_id', id)
-        .eq('business_id', user.id);
+      // 3. Fetch Settlements scoped to this customer (paged to avoid 1,000-row PostgREST truncation)
+      const settlementsData = await fetchAllPaged((from, to) =>
+        supabase
+          .from('settlements')
+          .select('id, amount_paid, note, created_at, payment_method')
+          .eq('customer_id', id)
+          .eq('business_id', user.id)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
 
-      if (sError) throw sError;
-
-      const settlementsData = sData || [];
-      const billIds = (billsData || []).map((b) => b.id);
+      const billIds = billsData.map((b) => b.id);
       const settlementIds = settlementsData.map((s) => s.id);
       const entityIds = [...billIds, ...settlementIds];
 
-      // 4. Fetch Reversals, Allocations, and Annotations scoped to this customer's records
-      const [revRes, allocRes, annRes] = await Promise.all([
-        settlementIds.length > 0
-          ? supabase
-              .from('settlement_reversals')
-              .select('settlement_id, reason, created_at')
-              .eq('business_id', user.id)
-              .in('settlement_id', settlementIds)
-          : Promise.resolve({ data: [], error: null }),
-        settlementIds.length > 0
-          ? supabase
-              .from('settlement_allocations')
-              .select('settlement_id, bill_id, allocated_amount, bills(bill_no)')
-              .eq('business_id', user.id)
-              .in('settlement_id', settlementIds)
-          : Promise.resolve({ data: [], error: null }),
-        entityIds.length > 0
-          ? supabase
-              .from('ledger_annotations')
-              .select('entity_type, entity_id, note, created_at')
-              .eq('business_id', user.id)
-              .in('entity_id', entityIds)
-              .order('created_at', { ascending: true })
-          : Promise.resolve({ data: [], error: null }),
+      // 4. Fetch Reversals, Allocations, and Annotations in bounded ID chunks
+      const [reversalsData, allocationsData, annotationsData] = await Promise.all([
+        fetchByIdChunks(settlementIds, (chunk) =>
+          supabase
+            .from('settlement_reversals')
+            .select('settlement_id, reason, created_at')
+            .eq('business_id', user.id)
+            .in('settlement_id', chunk)
+        ),
+        fetchByIdChunks(settlementIds, (chunk) =>
+          supabase
+            .from('settlement_allocations')
+            .select('settlement_id, bill_id, allocated_amount, bills(bill_no)')
+            .eq('business_id', user.id)
+            .in('settlement_id', chunk)
+        ),
+        fetchByIdChunks(entityIds, (chunk) =>
+          supabase
+            .from('ledger_annotations')
+            .select('entity_type, entity_id, note, created_at')
+            .eq('business_id', user.id)
+            .in('entity_id', chunk)
+            .order('created_at', { ascending: true })
+        ),
       ]);
 
-      if (revRes.error) throw revRes.error;
-      if (allocRes.error) throw allocRes.error;
-      if (annRes.error) throw annRes.error;
-
-      const revData = revRes.data;
-      const allocData = allocRes.data;
-      const annData = annRes.data;
+      const revData = reversalsData;
+      const allocData = allocationsData;
+      const annData = annotationsData;
       const reversalBySettlement = new Map((revData || []).map((r) => [r.settlement_id, r]));
       const allocationsBySettlement = new Map();
       (allocData || []).forEach((a) => {
@@ -587,7 +590,10 @@ export default function CustomerLedger() {
           ].map(tab => (
             <button
               key={tab.id}
-              onClick={() => setLedgerFilter(tab.id)}
+              onClick={() => {
+                setLedgerFilter(tab.id);
+                setVisibleCount(50);
+              }}
               className={`relative px-3 py-1 rounded text-[13px] font-semibold transition-colors duration-150 ${
                 ledgerFilter === tab.id
                   ? 'text-zinc-900'
@@ -615,6 +621,7 @@ export default function CustomerLedger() {
         ) : (
           transactions
             .filter(tx => ledgerFilter === 'all' || tx.type === ledgerFilter)
+            .slice(0, visibleCount)
             .map((tx, idx) => (
             <motion.div
               key={tx.id}
@@ -740,6 +747,17 @@ export default function CustomerLedger() {
               </div>
             </motion.div>
           ))
+        )}
+        {transactions.filter(tx => ledgerFilter === 'all' || tx.type === ledgerFilter).length > visibleCount && (
+          <div className="p-4 text-center bg-zinc-50/70">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((prev) => prev + 50)}
+              className="px-4 py-2 rounded-md border border-zinc-300 bg-white text-[13px] font-semibold text-zinc-800 hover:bg-zinc-100 transition-colors"
+            >
+              Show 50 more ({transactions.filter(tx => ledgerFilter === 'all' || tx.type === ledgerFilter).length - visibleCount} remaining)
+            </button>
+          </div>
         )}
       </div>
 

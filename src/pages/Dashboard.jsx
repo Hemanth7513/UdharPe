@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
-import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight, AlertTriangle } from 'lucide-react';
+import { Users, Receipt, Plus, ArrowUpRight, ArrowDownRight, AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import AnimatedCurrency from '../components/AnimatedCurrency';
 import { Tilt3DCard } from '../components/FramerComponents';
@@ -30,6 +30,25 @@ export default function Dashboard() {
     other: 0,
   });
   const [loadError, setLoadError] = useState('');
+  const [hideBalances, setHideBalances] = useState(() => {
+    try {
+      return localStorage.getItem('udharpe_hide_balances') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const togglePrivacy = () => {
+    setHideBalances((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('udharpe_hide_balances', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const fetchDashboardData = useCallback(async () => {
     try {
@@ -108,12 +127,24 @@ export default function Dashboard() {
           <p className="text-zinc-500 mt-1 text-[15px]">{firmName} · {t('dashboard.subtitle')}</p>
         </div>
 
-        <button
-          onClick={() => navigate('/billing')}
-          className="btn-primary py-2.5 px-5 text-[14px] self-start sm:self-auto"
-        >
-          <Plus size={16} /> {t('nav.raiseBill')}
-        </button>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={togglePrivacy}
+            aria-label={hideBalances ? 'Show balances' : 'Hide balances'}
+            title={hideBalances ? 'Show balances' : 'Hide balances'}
+            className="btn-solid px-3 py-2.5 text-[13px]"
+          >
+            {hideBalances ? <Eye size={16} /> : <EyeOff size={16} />}
+            <span className="hidden sm:inline">{hideBalances ? 'Show ₹' : 'Hide ₹'}</span>
+          </button>
+          <button
+            onClick={() => navigate('/billing')}
+            className="btn-primary py-2.5 px-5 text-[14px]"
+          >
+            <Plus size={16} /> {t('nav.raiseBill')}
+          </button>
+        </div>
       </header>
 
       {loadError && (
@@ -140,22 +171,22 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-3 bg-white border border-zinc-200/90 rounded-xl shadow-sm divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80">
             <div className="p-6 sm:p-7">
               <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.totalUdhar')}</p>
-              <p className="text-2xl sm:text-3xl font-display font-bold text-red-600 tracking-tight truncate">
-                <AnimatedCurrency value={totalOutstanding} />
+              <p className="text-2xl sm:text-3xl font-display font-bold text-orange-700 tracking-tight truncate">
+                {hideBalances ? '₹•••••' : <AnimatedCurrency value={totalOutstanding} />}
               </p>
             </div>
 
             <div className="p-6 sm:p-7">
               <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.jamaMonth')}</p>
               <p className="text-2xl sm:text-3xl font-display font-bold text-emerald-700 tracking-tight truncate">
-                <AnimatedCurrency value={paymentsReceived} />
+                {hideBalances ? '₹•••••' : <AnimatedCurrency value={paymentsReceived} />}
               </p>
             </div>
 
             <div className="p-6 sm:p-7">
               <p className="text-[13px] font-medium text-zinc-500 mb-2">{t('dashboard.udharMonth')}</p>
               <p className="text-2xl sm:text-3xl font-display font-bold text-zinc-900 tracking-tight truncate">
-                <AnimatedCurrency value={newUdhar} />
+                {hideBalances ? '₹•••••' : <AnimatedCurrency value={newUdhar} />}
               </p>
             </div>
           </div>
@@ -167,27 +198,27 @@ export default function Dashboard() {
               <span className="text-xs font-medium text-zinc-500">End-of-day closing (IST)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="rounded-lg bg-zinc-50 border border-zinc-200/70 p-4">
-                <p className="text-xs font-medium text-zinc-500 mb-1">Today&apos;s Udhar Given</p>
-                <p className="text-xl font-display font-bold text-red-600 tabular-nums">
-                  ₹{todaySummary.udhar.toLocaleString('en-IN')}
+              <div className="rounded-lg bg-orange-50/50 border border-orange-200/70 p-4">
+                <p className="text-xs font-medium text-orange-900/80 mb-1">Today&apos;s Udhar Given</p>
+                <p className="text-xl font-display font-bold text-orange-700 tabular-nums">
+                  {hideBalances ? '₹•••••' : `₹${todaySummary.udhar.toLocaleString('en-IN')}`}
                 </p>
               </div>
               <div className="rounded-lg bg-emerald-50/60 border border-emerald-200/70 p-4">
                 <p className="text-xs font-medium text-emerald-800 mb-1">Today&apos;s Jama Received</p>
                 <p className="text-xl font-display font-bold text-emerald-700 tabular-nums">
-                  ₹{todaySummary.received.toLocaleString('en-IN')}
+                  {hideBalances ? '₹•••••' : `₹${todaySummary.received.toLocaleString('en-IN')}`}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold text-zinc-600">
                   <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
-                    Cash: ₹{todaySummary.cash.toLocaleString('en-IN')}
+                    Cash: {hideBalances ? '₹••••' : `₹${todaySummary.cash.toLocaleString('en-IN')}`}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
-                    UPI: ₹{todaySummary.upi.toLocaleString('en-IN')}
+                    UPI: {hideBalances ? '₹••••' : `₹${todaySummary.upi.toLocaleString('en-IN')}`}
                   </span>
                   {todaySummary.other > 0 && (
                     <span className="px-2 py-0.5 rounded bg-white border border-zinc-200">
-                      Bank/Cheque: ₹{todaySummary.other.toLocaleString('en-IN')}
+                      Bank/Cheque: {hideBalances ? '₹••••' : `₹${todaySummary.other.toLocaleString('en-IN')}`}
                     </span>
                   )}
                 </div>
@@ -204,8 +235,8 @@ export default function Dashboard() {
                   <AreaChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorGiven" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#dc2626" stopOpacity={0.14} />
-                        <stop offset="95%" stopColor="#dc2626" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#c2410c" stopOpacity={0.14} />
+                        <stop offset="95%" stopColor="#c2410c" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="colorReceived" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#15803d" stopOpacity={0.14} />
@@ -219,7 +250,7 @@ export default function Dashboard() {
                       contentStyle={{ backgroundColor: '#ffffff', borderRadius: '10px', border: '1px solid #e4e4e7', color: '#18181b' }}
                       itemStyle={{ fontWeight: 600, fontSize: '13px' }}
                     />
-                    <Area type="monotone" dataKey="given" name={t('dashboard.udharGiven')} stroke="#dc2626" strokeWidth={2.5} fillOpacity={1} fill="url(#colorGiven)" />
+                    <Area type="monotone" dataKey="given" name={t('dashboard.udharGiven')} stroke="#c2410c" strokeWidth={2.5} fillOpacity={1} fill="url(#colorGiven)" />
                     <Area type="monotone" dataKey="received" name={t('dashboard.jamaReceived')} stroke="#15803d" strokeWidth={2.5} fillOpacity={1} fill="url(#colorReceived)" />
                   </AreaChart>
                 </ResponsiveContainer>

@@ -22,6 +22,7 @@ export default function Settlement() {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [recordedSummary, setRecordedSummary] = useState(null);
   const requestIdRef = useRef(newRequestId());
 
   useEffect(() => {
@@ -81,10 +82,15 @@ export default function Settlement() {
       });
 
       requestIdRef.current = newRequestId();
+      setRecordedSummary({
+        customerId: selectedCustomerId,
+        customerName: selectedCustomer?.name || '',
+        amount: money.value,
+        paymentMethod,
+        remaining: Math.max(0, Math.round((maxPayable - money.value) * 100) / 100),
+      });
+      setIsSubmitting(false);
       setSuccess(true);
-      setTimeout(() => {
-        navigate(`/customers/${selectedCustomerId}`);
-      }, 1600);
     } catch (error) {
       toast.error(error.message || 'Failed to record payment');
       setIsSubmitting(false);
@@ -123,14 +129,50 @@ export default function Settlement() {
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="py-12 text-center"
+            className="py-10 text-center space-y-5"
           >
-            <div className="w-16 h-16 mx-auto bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-700 mb-5">
+            <div className="w-16 h-16 mx-auto bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-700">
               <CheckCircle size={32} />
             </div>
-            <h2 className="text-2xl font-display font-bold text-zinc-900 mb-2">Payment Recorded!</h2>
-            <p className="text-zinc-600 text-[15px]">Customer balance and ledger have been updated.</p>
-            <p className="text-[13px] text-zinc-500 mt-6 font-medium">Opening customer ledger...</p>
+            <div>
+              <h2 className="text-2xl font-display font-bold text-zinc-900">Payment Recorded!</h2>
+              {recordedSummary && (
+                <p className="text-3xl font-display font-bold text-emerald-700 mt-2 tabular-nums">
+                  ₹{recordedSummary.amount.toLocaleString('en-IN')}
+                </p>
+              )}
+              {recordedSummary && (
+                <p className="text-zinc-600 text-[14px] mt-1 tabular-nums">
+                  {recordedSummary.customerName} · {recordedSummary.paymentMethod.toUpperCase()} · Remaining ₹{recordedSummary.remaining.toLocaleString('en-IN')}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              {recordedSummary?.customerId && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/customers/${recordedSummary.customerId}`)}
+                  className="btn-primary px-4 py-2 text-[14px]"
+                >
+                  {t('customers.viewLedger')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccess(false);
+                  setSelectedCustomerId('');
+                  setCustomerSearch('');
+                  setAmount('');
+                  setNote('');
+                  setRecordedSummary(null);
+                  fetchCustomers();
+                }}
+                className="btn-solid px-4 py-2 text-[14px]"
+              >
+                Record Another Payment
+              </button>
+            </div>
           </motion.div>
         ) : customers.length === 0 ? (
           <div className="py-10 text-center space-y-4">
@@ -188,7 +230,7 @@ export default function Settlement() {
                             className="px-4 py-3 hover:bg-zinc-50 cursor-pointer font-semibold text-zinc-900 flex justify-between text-[14px]"
                           >
                             <span>{c.name}</span>
-                            <span className="text-red-600 font-medium tabular-nums">
+                            <span className="text-orange-700 font-medium tabular-nums">
                               Due ₹{Number(c.total_outstanding).toLocaleString('en-IN')}
                             </span>
                           </div>
@@ -202,7 +244,7 @@ export default function Settlement() {
 
               {selectedCustomer && (
                 <p className="text-[13px] text-zinc-600 mt-1.5 tabular-nums">
-                  Current Outstanding: <span className="font-bold text-red-600">₹{maxPayable.toLocaleString('en-IN')}</span>
+                  Current Outstanding: <span className="font-bold text-orange-700">₹{maxPayable.toLocaleString('en-IN')}</span>
                 </p>
               )}
             </div>
@@ -244,15 +286,18 @@ export default function Settlement() {
                   >
                     {t('settlement.fullBalance')} (₹{maxPayable.toLocaleString('en-IN')})
                   </button>
-                  {maxPayable > 100 && (
-                    <button
-                      type="button"
-                      onClick={() => setAmount(String(Math.round(maxPayable / 2)))}
-                      className="px-3 py-1.5 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[13px] font-semibold text-zinc-700 tabular-nums"
-                    >
-                      {t('settlement.halfBalance')} (₹{Math.round(maxPayable / 2).toLocaleString('en-IN')})
-                    </button>
-                  )}
+                  {maxPayable > 100 && (() => {
+                    const halfAmount = Math.round((maxPayable / 2) * 100) / 100;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setAmount(String(halfAmount))}
+                        className="px-3 py-1.5 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[13px] font-semibold text-zinc-700 tabular-nums"
+                      >
+                        {t('settlement.halfBalance')} (₹{halfAmount.toLocaleString('en-IN')})
+                      </button>
+                    );
+                  })()}
                   {[500, 1000, 2000, 5000]
                     .filter((amt) => amt < maxPayable)
                     .map((amt) => (
@@ -312,12 +357,33 @@ export default function Settlement() {
               />
             </div>
 
+            {selectedCustomer && Number(amount) > 0 && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 space-y-1.5 text-[13px] tabular-nums">
+                <div className="flex justify-between text-zinc-600">
+                  <span>{t('billing.currentBalance')}</span>
+                  <span>₹{maxPayable.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Receiving Now</span>
+                  <span>−₹{Number(amount).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-zinc-900 font-bold pt-1.5 border-t border-emerald-200/80 text-[14px]">
+                  <span>Remaining Balance</span>
+                  <span>₹{Math.max(0, Math.round((maxPayable - Number(amount)) * 100) / 100).toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isSubmitting || !selectedCustomerId}
               className="btn-primary w-full py-3.5 text-[15px] disabled:opacity-50"
             >
-              {isSubmitting ? t('settings.saving') : t('settlement.submitBtn')}
+              {isSubmitting
+                ? t('settings.saving')
+                : Number(amount) > 0
+                  ? `Record ₹${Number(amount).toLocaleString('en-IN')} Jama`
+                  : t('settlement.submitBtn')}
               {!isSubmitting && <ArrowRight size={18} />}
             </button>
           </form>
@@ -348,7 +414,7 @@ export default function Settlement() {
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-zinc-200">
               <div>
                 <p className="text-[12px] text-zinc-500">{t('billing.currentBalance')}</p>
-                <p className="text-lg font-display font-bold text-red-600 tabular-nums">
+                <p className="text-lg font-display font-bold text-orange-700 tabular-nums">
                   ₹{maxPayable.toLocaleString('en-IN')}
                 </p>
               </div>

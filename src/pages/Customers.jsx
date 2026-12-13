@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
-import { Search, Plus, UserPlus, ChevronLeft, Phone, Mail, Download } from 'lucide-react';
+import { Search, Plus, UserPlus, ChevronLeft, Phone, Mail, Download, List, LayoutGrid, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -18,6 +18,9 @@ export default function Customers() {
   const [loading, setLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('list');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [showAdditionalFields, setShowAdditionalFields] = useState(false);
   
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -44,7 +47,7 @@ export default function Customers() {
         .order('name', { ascending: true });
 
       if (error) throw error;
-      setCustomers((data || []).filter((c) => !c.archived_at));
+      setCustomers(data || []);
     } catch (error) {
       console.error('Error fetching customers:', error);
     } finally {
@@ -169,6 +172,7 @@ export default function Customers() {
   const openAddModal = () => {
     setModalMode('add');
     setEditingId(null);
+    setShowAdditionalFields(false);
     setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
     setIsModalOpen(true);
   };
@@ -176,6 +180,7 @@ export default function Customers() {
   const openEditModal = (customer) => {
     setModalMode('edit');
     setEditingId(customer.id);
+    setShowAdditionalFields(true);
     setNewCustomer({ 
       name: customer.name || '', 
       phone: customer.phone || '', 
@@ -207,10 +212,22 @@ export default function Customers() {
     toast.success("Customer list exported (.csv)!");
   };
 
-  const filteredCustomers = customers.filter(c => 
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    (c.phone && c.phone.includes(searchQuery))
-  );
+  const filteredCustomers = customers.filter((c) => {
+    const isArchived = Boolean(c.archived_at);
+    if (statusFilter === 'archived' && !isArchived) return false;
+    if (statusFilter !== 'archived' && isArchived) return false;
+    if (statusFilter === 'outstanding' && Number(c.total_outstanding || 0) <= 0) return false;
+    if (statusFilter === 'settled' && Number(c.total_outstanding || 0) > 0) return false;
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (c.name && c.name.toLowerCase().includes(q)) ||
+      (c.phone && c.phone.toLowerCase().includes(q)) ||
+      (c.firm_name && c.firm_name.toLowerCase().includes(q)) ||
+      (c.gst_details && c.gst_details.toLowerCase().includes(q))
+    );
+  });
 
   if (loading) {
     return (
@@ -242,7 +259,7 @@ export default function Customers() {
           </button>
           <div>
             <h1 className="text-3xl font-display font-bold text-zinc-900 tracking-tight">{t('customers.title')}</h1>
-            <p className="text-zinc-600 mt-0.5 text-[14px] tabular-nums">{customers.length} {t('nav.customers')}</p>
+            <p className="text-zinc-600 mt-0.5 text-[14px] tabular-nums">{customers.filter((c) => !c.archived_at).length} {t('nav.customers')}</p>
           </div>
         </div>
 
@@ -256,16 +273,60 @@ export default function Customers() {
         </div>
       </header>
 
-      {/* Search Bar */}
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
-        <input
-          type="text"
-          placeholder={t('customers.searchPlaceholder')}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full bg-white border border-zinc-300 text-zinc-900 placeholder-zinc-400 rounded-lg pl-11 pr-4 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 transition-colors duration-150 text-[15px]"
-        />
+      {/* Search Bar & Filters */}
+      <div className="space-y-3 mb-6">
+        <div className="flex gap-2.5 items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400" size={18} />
+            <input
+              type="text"
+              placeholder={t('customers.searchPlaceholder')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-white border border-zinc-300 text-zinc-900 placeholder-zinc-400 rounded-lg pl-11 pr-4 py-3 outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 transition-colors duration-150 text-[15px]"
+            />
+          </div>
+          <div className="flex items-center bg-white border border-zinc-300 rounded-lg p-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="List view"
+              className={`p-2 rounded ${viewMode === 'list' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:text-zinc-900'}`}
+            >
+              <List size={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
+              className={`p-2 rounded ${viewMode === 'grid' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:text-zinc-900'}`}
+            >
+              <LayoutGrid size={17} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {[
+            { id: 'all', label: t('ledger.filterAll') },
+            { id: 'outstanding', label: t('customers.outstanding') },
+            { id: 'settled', label: 'Settled' },
+            { id: 'archived', label: 'Archived' },
+          ].map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setStatusFilter(chip.id)}
+              className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold border whitespace-nowrap transition-colors ${
+                statusFilter === chip.id
+                  ? 'border-zinc-900 bg-zinc-900 text-white'
+                  : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50'
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Customer List */}
@@ -281,6 +342,53 @@ export default function Customers() {
             </button>
           )}
         </div>
+      ) : viewMode === 'list' ? (
+        <div className="bg-white border border-zinc-300 rounded-lg divide-y divide-zinc-200 overflow-hidden">
+          {filteredCustomers.map((customer) => {
+            const due = Number(customer.total_outstanding || 0);
+            return (
+              <div
+                key={customer.id}
+                onClick={() => navigate(`/customers/${customer.id}`)}
+                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50/80 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-md bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900 font-display font-bold text-[15px] shrink-0">
+                    {customer.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-display font-bold text-[15px] text-zinc-900 truncate">
+                      {customer.name}
+                    </p>
+                    <p className="text-[12px] text-zinc-500 truncate">
+                      {[customer.phone, customer.firm_name].filter(Boolean).join(' · ') || 'Tap to view ledger'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right">
+                    <p className={`font-display font-bold text-[15px] tabular-nums ${due > 0 ? 'text-orange-700' : 'text-emerald-700'}`}>
+                      ₹{due.toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] font-medium text-zinc-500">
+                      {due > 0 ? t('customers.outstanding') : 'Settled'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/billing?customer_id=${customer.id}`);
+                    }}
+                    className="btn-solid px-2.5 py-1.5 text-[12px] hidden sm:inline-flex"
+                  >
+                    <Plus size={14} /> {t('customers.udharBtn')}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <FadeInContainer className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredCustomers.map(customer => (
@@ -294,7 +402,7 @@ export default function Customers() {
                       </div>
                       <div className="text-right">
                         <p className="text-[13px] text-zinc-500 font-medium">{t('customers.outstanding')}</p>
-                        <p className={`font-display font-bold text-lg tabular-nums ${Number(customer.total_outstanding) > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                        <p className={`font-display font-bold text-lg tabular-nums ${Number(customer.total_outstanding) > 0 ? 'text-orange-700' : 'text-emerald-700'}`}>
                           ₹{Number(customer.total_outstanding).toLocaleString('en-IN')}
                         </p>
                       </div>
@@ -346,8 +454,8 @@ export default function Customers() {
 
       {/* Add/Edit Customer Modal */}
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={modalMode === 'add' ? t('customers.addPartyModal') : t('customers.editPartyModal')}>
-        <form onSubmit={modalMode === 'add' ? handleAddCustomer : handleEditCustomer} className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <form onSubmit={modalMode === 'add' ? handleAddCustomer : handleEditCustomer} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="customerName" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.partyName')} *</label>
               <input 
@@ -357,30 +465,11 @@ export default function Customers() {
               />
             </div>
             <div>
-              <label htmlFor="customerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} (Optional)</label>
-              <input 
-                id="customerFirm"
-                type="text" value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
-                placeholder={t('settings.firmNamePlaceholder')} className="input-field"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div>
               <label htmlFor="customerPhone" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.phoneLabel')} (Recommended)</label>
               <input 
                 id="customerPhone"
                 type="tel" value={newCustomer.phone} onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
                 placeholder={t('customers.phonePlaceholder')} className="input-field"
-              />
-            </div>
-            <div>
-              <label htmlFor="customerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} (Optional)</label>
-              <input 
-                id="customerEmail"
-                type="email" value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
-                placeholder={t('customers.emailPlaceholder')} className="input-field"
               />
             </div>
           </div>
@@ -401,25 +490,57 @@ export default function Customers() {
             </div>
           )}
 
-          <div>
-            <label htmlFor="customerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST (Optional)</label>
-            <input 
-              id="customerGst"
-              type="text" value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
-              placeholder="e.g. 29ABCDE1234F1Z5" className="input-field uppercase"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdditionalFields((prev) => !prev)}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-md border border-zinc-200 bg-zinc-50 text-[13px] font-semibold text-zinc-700 hover:bg-zinc-100 transition-colors"
+          >
+            <span>Additional Details (Firm, Email, GST, Address)</span>
+            <ChevronDown size={16} className={`transition-transform ${showAdditionalFields ? 'rotate-180' : ''}`} />
+          </button>
 
-          <div>
-            <label htmlFor="customerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} (Optional)</label>
-            <textarea 
-              id="customerAddress"
-              rows="2" value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
-              placeholder={t('customers.addressPlaceholder')} className="input-field resize-none"
-            />
-          </div>
+          {showAdditionalFields && (
+            <div className="space-y-4 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="customerFirm" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('settings.firmName')} (Optional)</label>
+                  <input 
+                    id="customerFirm"
+                    type="text" value={newCustomer.firm_name} onChange={e => setNewCustomer({...newCustomer, firm_name: e.target.value})}
+                    placeholder={t('settings.firmNamePlaceholder')} className="input-field"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="customerEmail" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.emailLabel')} (Optional)</label>
+                  <input 
+                    id="customerEmail"
+                    type="email" value={newCustomer.email} onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
+                    placeholder={t('customers.emailPlaceholder')} className="input-field"
+                  />
+                </div>
+              </div>
 
-          <button type="submit" disabled={isSubmitting} className="btn-solid w-full mt-6 py-4">
+              <div>
+                <label htmlFor="customerGst" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">GST (Optional)</label>
+                <input 
+                  id="customerGst"
+                  type="text" value={newCustomer.gst_details} onChange={e => setNewCustomer({...newCustomer, gst_details: e.target.value})}
+                  placeholder="e.g. 29ABCDE1234F1Z5" className="input-field uppercase"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="customerAddress" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">{t('customers.addressLabel')} (Optional)</label>
+                <textarea 
+                  id="customerAddress"
+                  rows="2" value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
+                  placeholder={t('customers.addressPlaceholder')} className="input-field resize-none"
+                />
+              </div>
+            </div>
+          )}
+
+          <button type="submit" disabled={isSubmitting} className="btn-solid w-full mt-4 py-4">
             {isSubmitting ? t('settings.saving') : (modalMode === 'add' ? t('customers.saveParty') : t('customers.updateParty'))}
           </button>
         </form>

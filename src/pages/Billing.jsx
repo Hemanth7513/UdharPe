@@ -29,6 +29,7 @@ export default function Billing() {
   // Submit State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [lastRecordedBill, setLastRecordedBill] = useState(null);
   const requestIdRef = useRef(newRequestId());
 
   useEffect(() => {
@@ -152,12 +153,14 @@ export default function Billing() {
       });
 
       requestIdRef.current = newRequestId();
+      setLastRecordedBill({
+        customerId: selectedCustomerId,
+        customerName: selectedCustomer?.name || '',
+        amount: money.value,
+        updatedBalance: newProjectedBalance,
+      });
+      setIsSubmitting(false);
       setSuccess(true);
-      
-      // Redirect after 2 seconds
-      setTimeout(() => {
-        navigate('/dashboard');
-      }, 2000);
 
     } catch (error) {
       toast.error(error.message);
@@ -218,14 +221,55 @@ export default function Billing() {
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="py-12 text-center"
+            className="py-10 text-center space-y-5"
           >
-            <div className="w-16 h-16 mx-auto bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-700 mb-5">
+            <div className="w-16 h-16 mx-auto bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-700">
               <CheckCircle size={32} />
             </div>
-            <h2 className="text-2xl font-display font-bold text-zinc-900 mb-2">Entry Recorded!</h2>
-            <p className="text-zinc-600 text-[15px]">The ledger has been updated successfully.</p>
-            <p className="text-[13px] text-zinc-500 mt-6 font-medium">Redirecting to Dashboard...</p>
+            <div>
+              <h2 className="text-2xl font-display font-bold text-zinc-900">Udhar Recorded!</h2>
+              {lastRecordedBill && (
+                <p className="text-zinc-700 text-[15px] mt-1 tabular-nums">
+                  +₹{lastRecordedBill.amount.toLocaleString('en-IN')} added for <span className="font-semibold">{lastRecordedBill.customerName}</span>
+                </p>
+              )}
+              {lastRecordedBill && (
+                <p className="text-[13px] text-zinc-500 mt-1 tabular-nums">
+                  Updated outstanding: ₹{lastRecordedBill.updatedBalance.toLocaleString('en-IN')}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              {lastRecordedBill?.customerId && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/customers/${lastRecordedBill.customerId}`)}
+                  className="btn-primary px-4 py-2 text-[14px]"
+                >
+                  {t('customers.viewLedger')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccess(false);
+                  setAmount('');
+                  setDescription('');
+                  setLastRecordedBill(null);
+                  fetchCustomers();
+                }}
+                className="btn-solid px-4 py-2 text-[14px]"
+              >
+                Add Another Udhar
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="px-4 py-2 rounded-md border border-zinc-300 text-[14px] font-semibold text-zinc-700 hover:bg-zinc-50"
+              >
+                {t('nav.dashboard')}
+              </button>
+            </div>
           </motion.div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -292,7 +336,7 @@ export default function Billing() {
                               className="px-4 py-3 hover:bg-zinc-50 cursor-pointer font-semibold text-zinc-900 flex justify-between text-[14px]"
                             >
                               <span>{c.name}</span>
-                              <span className="text-red-600 font-medium tabular-nums">₹{Number(c.total_outstanding).toLocaleString('en-IN')}</span>
+                              <span className="text-orange-700 font-medium tabular-nums">₹{Number(c.total_outstanding).toLocaleString('en-IN')}</span>
                             </div>
                           ))
                         ) : (
@@ -350,6 +394,37 @@ export default function Billing() {
               <label className="block text-[13px] font-semibold text-zinc-800 mb-1.5">
                 {t('billing.dueDateLabel')} *
               </label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {[
+                  { label: 'Today', days: 0 },
+                  { label: '7 days', days: 7 },
+                  { label: '15 days', days: 15 },
+                  { label: '30 days', days: 30 },
+                ].map((opt) => {
+                  const target = new Date();
+                  target.setDate(target.getDate() + opt.days);
+                  const iso = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Kolkata',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                  }).format(target);
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setDueDate(iso)}
+                      className={`px-2.5 py-1 rounded border text-[12px] font-semibold transition-colors ${
+                        dueDate === iso
+                          ? 'border-zinc-900 bg-zinc-900 text-white'
+                          : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
               <DueDatePicker value={dueDate} onChange={setDueDate} />
             </div>
 
@@ -368,12 +443,33 @@ export default function Billing() {
               />
             </div>
 
+            {selectedCustomer && Number(amount) > 0 && (
+              <div className="rounded-lg border border-orange-200 bg-orange-50/60 p-4 space-y-1.5 text-[13px] tabular-nums">
+                <div className="flex justify-between text-zinc-600">
+                  <span>{t('billing.currentBalance')}</span>
+                  <span>₹{Number(selectedCustomer.total_outstanding || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-orange-700 font-semibold">
+                  <span>New Udhar</span>
+                  <span>+₹{Number(amount).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-zinc-900 font-bold pt-1.5 border-t border-orange-200/80 text-[14px]">
+                  <span>Updated Outstanding</span>
+                  <span>₹{newProjectedBalance.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={isSubmitting || customers.length === 0}
               className="btn-primary w-full py-3.5 text-[15px] mt-2"
             >
-              {isSubmitting ? t('settings.saving') : t('billing.submitBtn')}
+              {isSubmitting
+                ? t('settings.saving')
+                : Number(amount) > 0
+                  ? `Save ₹${Number(amount).toLocaleString('en-IN')} Udhar`
+                  : t('billing.submitBtn')}
               {!isSubmitting && <ArrowRight size={18} />}
             </button>
           </form>
@@ -411,7 +507,7 @@ export default function Billing() {
                 </div>
                 <div>
                   <p className="text-[12px] text-zinc-500">{t('ledger.totalOutstanding')}</p>
-                  <p className="text-lg font-display font-bold text-red-600 tabular-nums">
+                  <p className="text-lg font-display font-bold text-orange-700 tabular-nums">
                     ₹{newProjectedBalance.toLocaleString('en-IN')}
                   </p>
                 </div>

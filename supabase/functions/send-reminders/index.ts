@@ -106,11 +106,14 @@ serve(async (req) => {
     }
 
     const businessIds = [...new Set([...groups.values()].map((g) => g.business_id))]
-    const { data: profiles } = await supabaseClient
-      .from('profiles')
-      .select('id, firm_name')
-      .in('id', businessIds)
-    const firmMap = new Map((profiles || []).map((p) => [p.id, p.firm_name]))
+    let firmMap = new Map<string, string>()
+    if (businessIds.length > 0) {
+      const { data: profiles } = await supabaseClient
+        .from('profiles')
+        .select('id, firm_name')
+        .in('id', businessIds)
+      firmMap = new Map((profiles || []).map((p) => [p.id, p.firm_name]))
+    }
 
     const { data: sentToday } = await supabaseClient
       .from('reminder_delivery_logs')
@@ -127,21 +130,50 @@ serve(async (req) => {
     for (const [key, group] of groups.entries()) {
       if (alreadySentKeys.has(key) || group.totalRemaining <= 0) continue
 
-      // Claim delivery slot BEFORE sending so concurrent cron runs never double-send
+      const billIds = group.bills.map((b) => b.id)
+
+      // Claim delivery slot BEFORE sending so concurrent cron runs never double-send.
+      // If a previous attempt today ended in 'failed', atomically reclaim it for retry.
+      let claimed = false
       const { error: claimErr } = await supabaseClient
         .from('reminder_delivery_logs')
         .insert({
           business_id: group.business_id,
           customer_id: group.customer.id,
           channel: 'email',
-          bill_ids: group.bills.map((b) => b.id),
+          bill_ids: billIds,
           total_amount: group.totalRemaining,
           status: 'sending',
           sent_on_date: today,
         })
 
-      if (claimErr) {
-        // Another worker already claimed (23505) or log failed; skip safely
+      if (!claimErr) {
+        claimed = true
+      } else if (claimErr.code === '23505') {
+        const staleCutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString()
+        const { data: reclaimedRow, error: reclaimErr } = await supabaseClient
+          .from('reminder_delivery_logs')
+          .update({
+            status: 'sending',
+            bill_ids: billIds,
+            total_amount: group.totalRemaining,
+            error_message: null,
+          })
+          .eq('business_id', group.business_id)
+          .eq('customer_id', group.customer.id)
+          .eq('channel', 'email')
+          .eq('sent_on_date', today)
+          .or(`status.eq.failed,and(status.eq.sending,created_at.lt.${staleCutoff})`)
+          .select('id')
+          .maybeSingle()
+
+        if (!reclaimErr && reclaimedRow?.id) {
+          claimed = true
+        }
+      }
+
+      if (!claimed) {
+        // Another worker already claimed ('sending') or already delivered ('sent'); skip safely
         continue
       }
 
@@ -170,6 +202,7 @@ serve(async (req) => {
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${RESEND_API_KEY}`,
+            'Idempotency-Key': `reminder:${group.business_id}:${group.customer.id}:${today}`,
           },
           body: JSON.stringify({
             from: FROM_EMAIL,

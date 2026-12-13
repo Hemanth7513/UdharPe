@@ -129,3 +129,40 @@ export async function reconcileBusinessLedger() {
   if (error) throw error;
   return data || [];
 }
+
+/**
+ * Fetch all rows from a paginated Supabase query using `.range(from, to)`.
+ * Prevents silent truncation at PostgREST's 1,000-row default limit on large statements.
+ */
+export async function fetchAllPaged(buildQuery, pageSize = 1000) {
+  const allRows = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await buildQuery(from, to);
+    if (error) throw error;
+    const rows = data || [];
+    allRows.push(...rows);
+    if (rows.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return allRows;
+}
+
+/**
+ * Fetch related rows by splitting large ID arrays into chunks so PostgREST `.in()`
+ * query strings never exceed URL length limits on large customer statements.
+ */
+export async function fetchByIdChunks(ids, fetchChunk, chunkSize = 100) {
+  if (!ids || ids.length === 0) return [];
+  const results = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    const { data, error } = await fetchChunk(chunk);
+    if (error) throw error;
+    if (data?.length) results.push(...data);
+  }
+  return results;
+}
