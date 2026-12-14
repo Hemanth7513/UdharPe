@@ -3,9 +3,16 @@
 @tailwind utilities;
 
 @layer base {
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
     background-color: #f4f4f5;
-    @apply text-zinc-900 antialiased min-h-screen overflow-x-hidden selection:bg-zinc-900 selection:text-white font-sans text-[15px];
+    min-height: 100vh;
+    min-height: 100dvh;
+    @apply text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white font-sans text-[15px];
   }
   h1, h2, h3, h4, h5, h6 {
     @apply text-zinc-900 font-display tracking-tight font-bold;
@@ -25,7 +32,7 @@
 
   /* Primary Charcoal Action Button (never red/warning) */
   .btn-primary {
-    @apply bg-zinc-900 text-white font-semibold px-5 py-2.5 rounded-md
+    @apply bg-zinc-900 text-white font-semibold px-5 py-2.5 min-h-[44px] rounded-md
            border border-zinc-900 transition-colors duration-150 ease-out
            hover:bg-zinc-800 active:translate-y-[1px]
            flex items-center justify-center gap-2 text-[14px];
@@ -33,18 +40,18 @@
 
   /* Secondary Outlined Stone Button */
   .btn-solid {
-    @apply bg-white text-zinc-900 font-semibold px-5 py-2.5 rounded-md
+    @apply bg-white text-zinc-900 font-semibold px-5 py-2.5 min-h-[44px] rounded-md
            border border-zinc-300 transition-colors duration-150 ease-out
            hover:bg-zinc-100 hover:border-zinc-400 active:translate-y-[1px]
            flex items-center justify-center gap-2 text-[14px];
   }
 
-  /* Crisp Architectural Input */
+  /* Crisp Architectural Input (16px on mobile prevents iOS Safari auto-zoom) */
   .input-field {
     @apply w-full bg-white border border-zinc-300 text-zinc-900 placeholder-zinc-400
-           rounded-md px-3.5 py-2.5 outline-none transition-colors duration-150
+           rounded-md px-3.5 py-2.5 min-h-[44px] outline-none transition-colors duration-150
            focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10
-           hover:border-zinc-400 text-[15px] font-medium;
+           hover:border-zinc-400 text-[16px] sm:text-[15px] font-medium;
   }
 }
 

@@ -8,6 +8,7 @@ import { LayoutDashboard, Users, PlusCircle, ArrowDownRight, LogOut, Settings, S
 import CommandPalette from './CommandPalette';
 import BrandMark from './BrandMark';
 import LanguageSelector from './LanguageSelector';
+import InstallAppBanner from './InstallAppBanner';
 
 export default function AuthLayout() {
   const navigate = useNavigate();
@@ -282,8 +283,10 @@ export default function AuthLayout() {
         </div>
       </div>
 
+      <InstallAppBanner />
+
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto pb-24 md:pb-12 pt-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:pt-6">
         <Suspense
           fallback={
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
