@@ -9,7 +9,7 @@ vi.mock('./supabase.js', () => ({
   },
 }));
 
-import { fetchAllPaged, fetchByIdChunks, newRequestId, validateMoneyAmount } from './ledger.js';
+import { fetchAllPaged, fetchByIdChunks, newRequestId, validateMoneyAmount, evaluateCreditLimit } from './ledger.js';
 
 const ROOT = process.cwd();
 const MIGRATIONS_DIR = path.join(ROOT, 'supabase', 'migrations');
@@ -175,6 +175,22 @@ describe('High Matrix: Dashboard Reconciliation, Reminder Recovery, Midnight IST
     expect(grantsSql).toMatch(/GRANT SELECT ON public\.ledger_annotations TO authenticated/i);
     expect(grantsSql).toMatch(/GRANT SELECT ON public\.settlement_allocations TO authenticated/i);
     expect(grantsSql).toMatch(/GRANT SELECT ON public\.settlement_reversals TO authenticated/i);
+
+    const p1Sql = readRepoFile('supabase', 'migrations', '202612140100_credit_limits_promises_aging.sql');
+    expect(p1Sql).toMatch(/ADD COLUMN IF NOT EXISTS credit_limit/i);
+    expect(p1Sql).toMatch(/CREATE TABLE IF NOT EXISTS public\.payment_promises/i);
+    expect(p1Sql).toMatch(/GRANT SELECT, INSERT, UPDATE ON public\.payment_promises TO authenticated/i);
+    expect(p1Sql).toMatch(/CREATE OR REPLACE FUNCTION public\.get_overdue_aging_summary/i);
+
+    const withinLimit = evaluateCreditLimit(4000, 1000, 5000);
+    expect(withinLimit.hasLimit).toBe(true);
+    expect(withinLimit.exceeded).toBe(false);
+    expect(withinLimit.overage).toBe(0);
+
+    const overLimit = evaluateCreditLimit(4500, 1000, 5000);
+    expect(overLimit.exceeded).toBe(true);
+    expect(overLimit.projected).toBe(5500);
+    expect(overLimit.overage).toBe(500);
   });
 
   it('maps timestamps around midnight IST (23:55 IST vs 00:05 IST) to distinct IST dates', () => {

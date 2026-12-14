@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
 import { motion } from 'framer-motion';
-import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail, RotateCcw } from 'lucide-react';
+import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail, RotateCcw, QrCode, CalendarCheck } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -53,6 +54,17 @@ export default function CustomerLedger() {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
+
+  // UPI QR & Payment Promise State
+  const [merchantUpiId, setMerchantUpiId] = useState('');
+  const [merchantFirmName, setMerchantFirmName] = useState('UdharPe Merchant');
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [qrAmount, setQrAmount] = useState('');
+  const [promises, setPromises] = useState([]);
+  const [isPromiseModalOpen, setIsPromiseModalOpen] = useState(false);
+  const [promiseAmount, setPromiseAmount] = useState('');
+  const [promiseDate, setPromiseDate] = useState('');
+  const [promiseNote, setPromiseNote] = useState('');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const fetchLedger = useCallback(async () => {
@@ -61,6 +73,8 @@ export default function CustomerLedger() {
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user ?? (navigator.onLine ? (await supabase.auth.getUser()).data?.user : null);
       if (!user) return;
+      setMerchantUpiId((user.user_metadata?.upi_id || '').trim());
+      setMerchantFirmName((user.user_metadata?.firm_name || 'UdharPe Merchant').trim());
 
       // 1. Fetch Customer Details
       const { data: custData, error: custError } = await supabase
@@ -198,6 +212,22 @@ export default function CustomerLedger() {
       combined.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       
       setTransactions(combined);
+
+      // 6. Fetch active payment promises for this customer (non-blocking if migration not pushed yet)
+      try {
+        const { data: promiseRows, error: promiseErr } = await supabase
+          .from('payment_promises')
+          .select('id, promised_amount, promised_date, note, status, created_at')
+          .eq('customer_id', id)
+          .eq('business_id', user.id)
+          .eq('status', 'pending')
+          .order('promised_date', { ascending: true });
+        if (!promiseErr) {
+          setPromises(promiseRows || []);
+        }
+      } catch {
+        // ignore if payment_promises table is not yet migrated
+      }
 
     } catch (error) {
       console.error('Error fetching ledger:', error);
@@ -558,6 +588,32 @@ export default function CustomerLedger() {
                   <MessageCircle size={16} />
                   <span className="hidden sm:inline font-semibold">WhatsApp</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrAmount(String(Number(customer.total_outstanding || 0)));
+                    setIsQrModalOpen(true);
+                  }}
+                  className="btn-solid px-3 h-10 shrink-0 text-[13px]"
+                  title="Show UPI Payment QR"
+                >
+                  <QrCode size={16} />
+                  <span className="hidden sm:inline font-semibold">UPI QR</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromiseAmount(String(Number(customer.total_outstanding || 0)));
+                    setPromiseDate('');
+                    setPromiseNote('');
+                    setIsPromiseModalOpen(true);
+                  }}
+                  className="btn-solid px-3 h-10 shrink-0 text-[13px]"
+                  title="Record Payment Promise"
+                >
+                  <CalendarCheck size={16} />
+                  <span className="hidden sm:inline font-semibold">Promise</span>
+                </button>
               </>
             )}
             <button
@@ -593,6 +649,51 @@ export default function CustomerLedger() {
           </div>
         </div>
       </div>
+
+      {promises.length > 0 && (
+        <div className="mb-6 space-y-2.5">
+          {promises.map((p) => (
+            <div key={p.id} className="rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[13px] text-amber-950">
+                <span className="font-bold">Payment Promise:</span>{' '}
+                <span className="font-semibold tabular-nums">₹{Number(p.promised_amount).toLocaleString('en-IN')}</span>{' '}
+                by <span className="font-semibold">{p.promised_date}</span>
+                {p.note ? <span className="text-amber-800"> · {p.note}</span> : null}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await supabase
+                      .from('payment_promises')
+                      .update({ status: 'fulfilled', resolved_at: new Date().toISOString() })
+                      .eq('id', p.id);
+                    setPromises((prev) => prev.filter((item) => item.id !== p.id));
+                    toast.success('Promise marked fulfilled');
+                  }}
+                  className="px-2.5 py-1 rounded bg-emerald-700 text-white text-[12px] font-semibold hover:bg-emerald-800"
+                >
+                  Fulfilled
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await supabase
+                      .from('payment_promises')
+                      .update({ status: 'missed', resolved_at: new Date().toISOString() })
+                      .eq('id', p.id);
+                    setPromises((prev) => prev.filter((item) => item.id !== p.id));
+                    toast('Promise marked missed');
+                  }}
+                  className="px-2.5 py-1 rounded border border-amber-300 bg-white text-amber-900 text-[12px] font-semibold hover:bg-amber-100"
+                >
+                  Missed
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {ledgerError && (
         <div className="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-center justify-between gap-4 text-sm text-red-800">
@@ -998,6 +1099,143 @@ export default function CustomerLedger() {
             disabled={isSendingEmail}
           >
             {isSendingEmail ? 'Sending...' : 'Send Email'} <Mail size={18} />
+          </button>
+        </form>
+      </Modal>
+
+      {/* Amount-Specific UPI QR Modal */}
+      <Modal isOpen={isQrModalOpen} onClose={() => setIsQrModalOpen(false)} title="UPI Payment QR">
+        {!merchantUpiId ? (
+          <div className="space-y-4 text-center py-4">
+            <p className="text-[14px] text-zinc-600">
+              Add your UPI ID in Settings to generate amount-specific payment QR codes for customers.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsQrModalOpen(false);
+                navigate('/settings');
+              }}
+              className="btn-primary mx-auto"
+            >
+              Go to Settings
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4 text-center">
+            <div className="text-left">
+              <label htmlFor="upiQrAmount" className="block text-[13px] font-semibold text-zinc-700 mb-1">
+                Amount (₹)
+              </label>
+              <input
+                id="upiQrAmount"
+                type="number"
+                min="1"
+                step="0.01"
+                value={qrAmount}
+                onChange={(e) => setQrAmount(e.target.value)}
+                className="input-field font-display font-bold tabular-nums"
+              />
+            </div>
+            <div className="inline-flex flex-col items-center p-5 bg-white border border-zinc-300 rounded-xl">
+              <QRCodeSVG
+                value={`upi://pay?pa=${encodeURIComponent(merchantUpiId)}&pn=${encodeURIComponent(merchantFirmName)}&am=${encodeURIComponent(String(Number(qrAmount) || 0))}&cu=INR&tn=${encodeURIComponent(`UdharPe ${customer.name}`)}`}
+                size={200}
+              />
+              <p className="text-[13px] font-semibold text-zinc-900 mt-3">{merchantFirmName}</p>
+              <p className="text-[12px] text-zinc-500 font-mono">{merchantUpiId}</p>
+              <p className="text-[15px] font-display font-bold text-emerald-700 mt-1 tabular-nums">
+                ₹{(Number(qrAmount) || 0).toLocaleString('en-IN')}
+              </p>
+            </div>
+            <p className="text-[12px] text-zinc-500">
+              After confirming receipt in your UPI app, tap &ldquo;Record Payment&rdquo; to update the ledger.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      {/* Record Payment Promise Modal */}
+      <Modal isOpen={isPromiseModalOpen} onClose={() => setIsPromiseModalOpen(false)} title="Record Payment Promise">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const money = validateMoneyAmount(promiseAmount);
+            if (!money.valid || !promiseDate) {
+              toast.error(money.error || 'Enter a valid amount and promised date.');
+              return;
+            }
+            setIsSubmitting(true);
+            try {
+              const { data: { user } } = await supabase.auth.getUser();
+              if (!user) throw new Error('Not authenticated');
+              const { data, error } = await supabase
+                .from('payment_promises')
+                .insert({
+                  business_id: customer.business_id || user.id,
+                  customer_id: id,
+                  promised_amount: money.value,
+                  promised_date: promiseDate,
+                  note: promiseNote.trim() || null,
+                  created_by: user.id,
+                })
+                .select('id, promised_amount, promised_date, note, status, created_at')
+                .single();
+              if (error) throw error;
+              setPromises((prev) => [...prev, data].sort((a, b) => a.promised_date.localeCompare(b.promised_date)));
+              setIsPromiseModalOpen(false);
+              toast.success('Payment promise saved');
+            } catch (err) {
+              toast.error(err.message || 'Could not save promise');
+            } finally {
+              setIsSubmitting(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label htmlFor="promiseAmount" className="block text-[13px] font-semibold text-zinc-800 mb-1">
+              Promised Amount (₹) *
+            </label>
+            <input
+              id="promiseAmount"
+              type="number"
+              required
+              min="1"
+              step="0.01"
+              value={promiseAmount}
+              onChange={(e) => setPromiseAmount(e.target.value)}
+              className="input-field font-display font-bold tabular-nums"
+            />
+          </div>
+          <div>
+            <label htmlFor="promiseDate" className="block text-[13px] font-semibold text-zinc-800 mb-1">
+              Promised Date *
+            </label>
+            <input
+              id="promiseDate"
+              type="date"
+              required
+              value={promiseDate}
+              onChange={(e) => setPromiseDate(e.target.value)}
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label htmlFor="promiseNote" className="block text-[13px] font-semibold text-zinc-800 mb-1">
+              Note (Optional)
+            </label>
+            <input
+              id="promiseNote"
+              type="text"
+              value={promiseNote}
+              onChange={(e) => setPromiseNote(e.target.value)}
+              placeholder="e.g. Will pay via UPI after 5 PM"
+              className="input-field"
+            />
+          </div>
+          <button type="submit" disabled={isSubmitting} className="btn-primary w-full py-3">
+            {isSubmitting ? t('settings.saving') : 'Save Promise'}
           </button>
         </form>
       </Modal>

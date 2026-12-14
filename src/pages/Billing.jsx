@@ -9,7 +9,7 @@ import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
 import DueDatePicker from '../components/DueDatePicker';
 import { findDuplicateCustomer } from '../lib/customers';
-import { createBill, newRequestId, validateMoneyAmount } from '../lib/ledger';
+import { createBill, newRequestId, validateMoneyAmount, evaluateCreditLimit } from '../lib/ledger';
 
 export default function Billing() {
   const navigate = useNavigate();
@@ -47,11 +47,21 @@ export default function Billing() {
       const user = session?.user ?? (navigator.onLine ? (await supabase.auth.getUser()).data?.user : null);
       if (!user) return;
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('customers')
-        .select('id, name, phone, total_outstanding')
+        .select('id, name, phone, total_outstanding, credit_limit')
         .eq('business_id', user.id)
         .order('name', { ascending: true });
+
+      if (error && (error.code === '42703' || String(error.message || '').includes('credit_limit'))) {
+        const fallbackRes = await supabase
+          .from('customers')
+          .select('id, name, phone, total_outstanding')
+          .eq('business_id', user.id)
+          .order('name', { ascending: true });
+        data = fallbackRes.data;
+        error = fallbackRes.error;
+      }
 
       if (error) throw error;
       setCustomers(data || []);
@@ -187,6 +197,11 @@ export default function Billing() {
   const newProjectedBalance = selectedCustomer
     ? Number(selectedCustomer.total_outstanding || 0) + (Number(amount) || 0)
     : Number(amount) || 0;
+  const creditCheck = evaluateCreditLimit(
+    selectedCustomer?.total_outstanding,
+    amount,
+    selectedCustomer?.credit_limit
+  );
 
   return (
     <motion.div
@@ -457,6 +472,12 @@ export default function Billing() {
                   <span>Updated Outstanding</span>
                   <span>₹{newProjectedBalance.toLocaleString('en-IN')}</span>
                 </div>
+              </div>
+            )}
+
+            {creditCheck.exceeded && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 font-medium">
+                Credit limit warning: Projected balance (₹{creditCheck.projected.toLocaleString('en-IN')}) exceeds {selectedCustomer?.name}&apos;s ₹{creditCheck.limit.toLocaleString('en-IN')} limit by ₹{creditCheck.overage.toLocaleString('en-IN')}.
               </div>
             )}
 

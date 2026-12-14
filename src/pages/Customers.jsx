@@ -26,7 +26,7 @@ export default function Customers() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState('add'); // 'add' or 'edit'
   const [editingId, setEditingId] = useState(null);
-  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '', credit_limit: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const addRequestIdRef = useRef(newRequestId());
 
@@ -111,12 +111,28 @@ export default function Customers() {
       addRequestIdRef.current = newRequestId();
 
       if (created) {
-        setCustomers(prev => [...prev.filter(c => c.id !== created.id), created].sort((a, b) => a.name.localeCompare(b.name)));
+        let finalCustomer = created;
+        const rawLimit = String(newCustomer.credit_limit || '').trim();
+        if (rawLimit !== '') {
+          const limitMoney = validateMoneyAmount(rawLimit);
+          if (limitMoney.valid) {
+            const { data: updatedLimitRow, error: limitErr } = await supabase
+              .from('customers')
+              .update({ credit_limit: limitMoney.value })
+              .eq('id', created.id)
+              .select()
+              .maybeSingle();
+            if (!limitErr && updatedLimitRow) {
+              finalCustomer = updatedLimitRow;
+            }
+          }
+        }
+        setCustomers(prev => [...prev.filter(c => c.id !== finalCustomer.id), finalCustomer].sort((a, b) => a.name.localeCompare(b.name)));
       }
       
       // Close modal and reset form
       setIsModalOpen(false);
-      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
+      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '', credit_limit: '' });
       toast.success(t('customers.customerAdded'));
     } catch (error) {
       toast.error(error.message);
@@ -149,18 +165,39 @@ export default function Customers() {
         return;
       }
 
-      const { error } = await supabase
+      const rawLimit = String(newCustomer.credit_limit || '').trim();
+      let creditLimitVal = null;
+      if (rawLimit !== '') {
+        const limitMoney = validateMoneyAmount(rawLimit);
+        if (!limitMoney.valid) {
+          toast.error(limitMoney.error || 'Enter a valid credit limit.');
+          setIsSubmitting(false);
+          return;
+        }
+        creditLimitVal = limitMoney.value;
+      }
+
+      const updatePayload = { ...sanitized, credit_limit: creditLimitVal };
+      let { error } = await supabase
         .from('customers')
-        .update(sanitized)
+        .update(updatePayload)
         .eq('id', editingId);
+
+      if (error && (error.code === '42703' || String(error.message || '').includes('credit_limit'))) {
+        const fallbackUpdate = await supabase
+          .from('customers')
+          .update(sanitized)
+          .eq('id', editingId);
+        error = fallbackUpdate.error;
+      }
 
       if (error) throw error;
 
       // Update local state
-      setCustomers(prev => prev.map(c => c.id === editingId ? { ...c, ...sanitized } : c));
+      setCustomers(prev => prev.map(c => c.id === editingId ? { ...c, ...updatePayload } : c));
       
       setIsModalOpen(false);
-      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '' });
+      setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '', credit_limit: '' });
       toast.success(t('customers.customerUpdated'));
     } catch (error) {
       toast.error(error.message);
@@ -173,7 +210,7 @@ export default function Customers() {
     setModalMode('add');
     setEditingId(null);
     setShowAdditionalFields(false);
-    setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '' });
+    setNewCustomer({ name: '', phone: '', email: '', firm_name: '', address: '', gst_details: '', opening_balance: '', credit_limit: '' });
     setIsModalOpen(true);
   };
 
@@ -187,7 +224,9 @@ export default function Customers() {
       email: customer.email || '', 
       firm_name: customer.firm_name || '', 
       address: customer.address || '', 
-      gst_details: customer.gst_details || '' 
+      gst_details: customer.gst_details || '',
+      opening_balance: '',
+      credit_limit: customer.credit_limit ? String(customer.credit_limit) : '',
     });
     setIsModalOpen(true);
   };
@@ -518,6 +557,20 @@ export default function Customers() {
                     placeholder={t('customers.emailPlaceholder')} className="input-field"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="customerCreditLimit" className="block text-sm font-semibold text-neu-heading mb-2 pl-1 uppercase tracking-wider text-xs">Credit Limit ₹ (Optional)</label>
+                <input
+                  id="customerCreditLimit"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={newCustomer.credit_limit}
+                  onChange={e => setNewCustomer({...newCustomer, credit_limit: e.target.value})}
+                  placeholder="e.g. 25000"
+                  className="input-field"
+                />
               </div>
 
               <div>

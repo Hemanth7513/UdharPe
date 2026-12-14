@@ -8,7 +8,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import AnimatedCurrency from '../components/AnimatedCurrency';
 import { Tilt3DCard } from '../components/FramerComponents';
 import { getIntlLocale } from '../i18n';
-import { getDashboardSummary } from '../lib/ledger';
+import { getDashboardSummary, getOverdueAgingSummary } from '../lib/ledger';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -30,6 +30,7 @@ export default function Dashboard() {
     other: 0,
   });
   const [loadError, setLoadError] = useState('');
+  const [agingSummary, setAgingSummary] = useState(null);
   const [hideBalances, setHideBalances] = useState(() => {
     try {
       return localStorage.getItem('udharpe_hide_balances') === 'true';
@@ -60,6 +61,12 @@ export default function Dashboard() {
       setOwnerName((user.user_metadata?.owner_name || '').trim());
 
       const summary = await getDashboardSummary('Asia/Kolkata');
+      try {
+        const aging = await getOverdueAgingSummary('Asia/Kolkata');
+        if (aging) setAgingSummary(aging);
+      } catch {
+        // ignore if get_overdue_aging_summary migration is not yet pushed
+      }
       if (summary) {
         setTotalOutstanding(Number(summary.total_outstanding || 0));
         setCustomerCount(Number(summary.customer_count || 0));
@@ -225,6 +232,45 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+
+          {/* Overdue Aging Buckets (shown when overdue bills exist) */}
+          {agingSummary && ['d1_7', 'd8_15', 'd16_30', 'd31_60', 'd61_plus'].some((k) => Number(agingSummary[k]?.amount || 0) > 0) && (
+            <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm p-6 sm:p-7">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="text-base font-display font-bold text-zinc-900">Overdue Aging</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/customers')}
+                  className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 underline underline-offset-4"
+                >
+                  {t('customers.title')}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {[
+                  { key: 'd1_7', label: '1–7 days', tone: 'text-orange-700 bg-orange-50/60 border-orange-200/80' },
+                  { key: 'd8_15', label: '8–15 days', tone: 'text-orange-800 bg-orange-50 border-orange-200' },
+                  { key: 'd16_30', label: '16–30 days', tone: 'text-red-600 bg-red-50/60 border-red-200/80' },
+                  { key: 'd31_60', label: '31–60 days', tone: 'text-red-700 bg-red-50 border-red-200' },
+                  { key: 'd61_plus', label: '61+ days', tone: 'text-red-800 bg-red-100/70 border-red-300' },
+                ].map((b) => {
+                  const amt = Number(agingSummary[b.key]?.amount || 0);
+                  const cnt = Number(agingSummary[b.key]?.customers || 0);
+                  return (
+                    <div key={b.key} className={`rounded-lg border p-3 ${b.tone}`}>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">{b.label}</p>
+                      <p className="text-[15px] font-display font-bold tabular-nums mt-1">
+                        {hideBalances ? '₹••••' : `₹${amt.toLocaleString('en-IN')}`}
+                      </p>
+                      <p className="text-[11px] opacity-75 mt-0.5 tabular-nums">
+                        {cnt} {cnt === 1 ? 'party' : 'parties'}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* 30-Day Activity Chart */}
           {chartData.length > 0 && (

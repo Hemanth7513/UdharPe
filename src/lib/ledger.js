@@ -154,6 +154,33 @@ export async function reconcileBusinessLedger() {
   return data || [];
 }
 
+export async function getOverdueAgingSummary(tz = 'Asia/Kolkata') {
+  const { data, error } = await supabase.rpc('get_overdue_aging_summary', {
+    p_tz: tz,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export function evaluateCreditLimit(currentOutstanding, newAmount, creditLimit) {
+  const limit = Number(creditLimit);
+  const current = Number(currentOutstanding || 0);
+  const added = Number(newAmount || 0);
+  const projected = Math.round((current + added) * 100) / 100;
+
+  if (!Number.isFinite(limit) || limit <= 0) {
+    return { hasLimit: false, exceeded: false, limit: 0, projected, overage: 0 };
+  }
+  const overage = Math.max(0, Math.round((projected - limit) * 100) / 100);
+  return {
+    hasLimit: true,
+    exceeded: projected > limit,
+    limit,
+    projected,
+    overage,
+  };
+}
+
 /**
  * Fetch all rows from a paginated Supabase query using `.range(from, to)`.
  * Prevents silent truncation at PostgREST's 1,000-row default limit on large statements.
