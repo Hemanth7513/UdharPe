@@ -3,8 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '../lib/supabase';
 import { motion } from 'framer-motion';
-import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail, RotateCcw, QrCode, CalendarCheck } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
+import { ArrowLeft, User, Receipt, ArrowDownRight, ArrowUpRight, MessageCircle, Download, Mail, RotateCcw, CalendarCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -55,11 +54,7 @@ export default function CustomerLedger() {
   const [emailSubject, setEmailSubject] = useState('');
   const [emailMessage, setEmailMessage] = useState('');
 
-  // UPI QR & Payment Promise State
-  const [merchantUpiId, setMerchantUpiId] = useState('');
-  const [merchantFirmName, setMerchantFirmName] = useState('UdharPe Merchant');
-  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [qrAmount, setQrAmount] = useState('');
+  // Payment Promise State
   const [promises, setPromises] = useState([]);
   const [isPromiseModalOpen, setIsPromiseModalOpen] = useState(false);
   const [promiseAmount, setPromiseAmount] = useState('');
@@ -73,8 +68,6 @@ export default function CustomerLedger() {
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user ?? (navigator.onLine ? (await supabase.auth.getUser()).data?.user : null);
       if (!user) return;
-      setMerchantUpiId((user.user_metadata?.upi_id || '').trim());
-      setMerchantFirmName((user.user_metadata?.firm_name || 'UdharPe Merchant').trim());
 
       // 1. Fetch Customer Details
       const { data: custData, error: custError } = await supabase
@@ -591,18 +584,6 @@ export default function CustomerLedger() {
                 <button
                   type="button"
                   onClick={() => {
-                    setQrAmount(String(Number(customer.total_outstanding || 0)));
-                    setIsQrModalOpen(true);
-                  }}
-                  className="btn-solid px-3 h-10 shrink-0 text-[13px]"
-                  title="Show UPI Payment QR"
-                >
-                  <QrCode size={16} />
-                  <span className="hidden sm:inline font-semibold">UPI QR</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
                     setPromiseAmount(String(Number(customer.total_outstanding || 0)));
                     setPromiseDate('');
                     setPromiseNote('');
@@ -1101,58 +1082,6 @@ export default function CustomerLedger() {
             {isSendingEmail ? 'Sending...' : 'Send Email'} <Mail size={18} />
           </button>
         </form>
-      </Modal>
-
-      {/* Amount-Specific UPI QR Modal */}
-      <Modal isOpen={isQrModalOpen} onClose={() => setIsQrModalOpen(false)} title="UPI Payment QR">
-        {!merchantUpiId ? (
-          <div className="space-y-4 text-center py-4">
-            <p className="text-[14px] text-zinc-600">
-              Add your UPI ID in Settings to generate amount-specific payment QR codes for customers.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setIsQrModalOpen(false);
-                navigate('/settings');
-              }}
-              className="btn-primary mx-auto"
-            >
-              Go to Settings
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4 text-center">
-            <div className="text-left">
-              <label htmlFor="upiQrAmount" className="block text-[13px] font-semibold text-zinc-700 mb-1">
-                Amount (₹)
-              </label>
-              <input
-                id="upiQrAmount"
-                type="number"
-                min="1"
-                step="0.01"
-                value={qrAmount}
-                onChange={(e) => setQrAmount(e.target.value)}
-                className="input-field font-display font-bold tabular-nums"
-              />
-            </div>
-            <div className="inline-flex flex-col items-center p-5 bg-white border border-zinc-300 rounded-xl">
-              <QRCodeSVG
-                value={`upi://pay?pa=${encodeURIComponent(merchantUpiId)}&pn=${encodeURIComponent(merchantFirmName)}&am=${encodeURIComponent(String(Number(qrAmount) || 0))}&cu=INR&tn=${encodeURIComponent(`UdharPe ${customer.name}`)}`}
-                size={200}
-              />
-              <p className="text-[13px] font-semibold text-zinc-900 mt-3">{merchantFirmName}</p>
-              <p className="text-[12px] text-zinc-500 font-mono">{merchantUpiId}</p>
-              <p className="text-[15px] font-display font-bold text-emerald-700 mt-1 tabular-nums">
-                ₹{(Number(qrAmount) || 0).toLocaleString('en-IN')}
-              </p>
-            </div>
-            <p className="text-[12px] text-zinc-500">
-              After confirming receipt in your UPI app, tap &ldquo;Record Payment&rdquo; to update the ledger.
-            </p>
-          </div>
-        )}
       </Modal>
 
       {/* Record Payment Promise Modal */}

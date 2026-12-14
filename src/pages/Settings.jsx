@@ -42,7 +42,6 @@ export default function Settings() {
   const [profile, setProfile] = useState({
     firm_name: '',
     owner_name: '',
-    upi_id: '',
     email: ''
   });
   
@@ -66,7 +65,6 @@ export default function Settings() {
       const userProfile = {
         firm_name: user.user_metadata?.firm_name || '',
         owner_name: user.user_metadata?.owner_name || '',
-        upi_id: user.user_metadata?.upi_id || '',
         email: user.email || ''
       };
       
@@ -126,8 +124,7 @@ export default function Settings() {
       const { error } = await supabase.auth.updateUser({
         data: {
           firm_name: profile.firm_name,
-          owner_name: profile.owner_name,
-          upi_id: profile.upi_id?.trim() || '',
+          owner_name: profile.owner_name
         }
       });
       if (error) throw error;
@@ -565,20 +562,6 @@ export default function Settings() {
               className={`w-full pl-11 pr-4 py-2.5 rounded-md font-semibold text-zinc-900 outline-none transition-colors duration-150 ${isEditing ? 'bg-white border border-zinc-300 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10' : 'bg-zinc-50 border border-zinc-200'}`}
             />
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="merchantUpiId" className="block text-[13px] font-semibold text-zinc-700">UPI ID (for Payment QR)</label>
-          <input
-            id="merchantUpiId"
-            type="text"
-            disabled={!isEditing}
-            placeholder="e.g. yourshop@upi"
-            value={profile.upi_id}
-            onChange={(e) => setProfile({ ...profile, upi_id: e.target.value })}
-            className={`w-full px-3.5 py-2.5 rounded-md font-medium text-zinc-900 outline-none transition-colors duration-150 ${isEditing ? 'bg-white border border-zinc-300 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10' : 'bg-zinc-50 border border-zinc-200'}`}
-          />
-          <p className="text-[12px] text-zinc-500">Used to generate amount-specific UPI QR codes for customers.</p>
         </div>
 
         <div className="space-y-1.5">
