@@ -341,18 +341,19 @@ export default function Billing() {
                       >
                         {customers.filter(c => c.name.toLowerCase().includes(customerSearch.toLowerCase())).length > 0 ? (
                           customers.filter(c => c.name.toLowerCase().includes(customerSearch.toLowerCase())).map(c => (
-                            <div
+                            <button
                               key={c.id}
+                              type="button"
                               onClick={() => {
                                 setSelectedCustomerId(c.id);
                                 setCustomerSearch(c.name);
                                 setIsDropdownOpen(false);
                               }}
-                              className="px-4 py-3 hover:bg-zinc-50 cursor-pointer font-semibold text-zinc-900 flex justify-between text-[14px]"
+                              className="w-full px-4 py-3 hover:bg-zinc-50 cursor-pointer font-semibold text-zinc-900 flex justify-between text-[14px] text-left"
                             >
                               <span>{c.name}</span>
                               <span className="text-orange-700 font-medium tabular-nums">₹{Number(c.total_outstanding).toLocaleString('en-IN')}</span>
-                            </div>
+                            </button>
                           ))
                         ) : (
                           <div className="px-4 py-3 text-neu-text text-sm">No match found.</div>
@@ -381,6 +382,7 @@ export default function Billing() {
                 <input
                   id="amount"
                   type="number"
+                  inputMode="decimal"
                   required
                   min="1"
                   step="0.01"

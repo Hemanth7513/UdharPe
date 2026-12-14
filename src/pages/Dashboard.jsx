@@ -60,12 +60,14 @@ export default function Dashboard() {
       setFirmName(user.user_metadata?.firm_name || 'Your Business');
       setOwnerName((user.user_metadata?.owner_name || '').trim());
 
-      const summary = await getDashboardSummary('Asia/Kolkata');
-      try {
-        const aging = await getOverdueAgingSummary('Asia/Kolkata');
-        if (aging) setAgingSummary(aging);
-      } catch {
-        // ignore if get_overdue_aging_summary migration is not yet pushed
+      const [summaryRes, agingRes] = await Promise.allSettled([
+        getDashboardSummary('Asia/Kolkata'),
+        getOverdueAgingSummary('Asia/Kolkata'),
+      ]);
+      if (summaryRes.status === 'rejected') throw summaryRes.reason;
+      const summary = summaryRes.value;
+      if (agingRes.status === 'fulfilled' && agingRes.value) {
+        setAgingSummary(agingRes.value);
       }
       if (summary) {
         setTotalOutstanding(Number(summary.total_outstanding || 0));

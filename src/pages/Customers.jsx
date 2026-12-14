@@ -388,24 +388,27 @@ export default function Customers() {
             return (
               <div
                 key={customer.id}
-                onClick={() => navigate(`/customers/${customer.id}`)}
-                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50/80 cursor-pointer transition-colors"
+                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50/80 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-md bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900 font-display font-bold text-[15px] shrink-0">
-                    {customer.name.charAt(0).toUpperCase()}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/customers/${customer.id}`)}
+                  className="flex items-center justify-between gap-3 flex-1 min-w-0 text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-md bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900 font-display font-bold text-[15px] shrink-0">
+                      {customer.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-display font-bold text-[15px] text-zinc-900 truncate">
+                        {customer.name}
+                      </p>
+                      <p className="text-[12px] text-zinc-500 truncate">
+                        {[customer.phone, customer.firm_name].filter(Boolean).join(' · ') || 'Tap to view ledger'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-display font-bold text-[15px] text-zinc-900 truncate">
-                      {customer.name}
-                    </p>
-                    <p className="text-[12px] text-zinc-500 truncate">
-                      {[customer.phone, customer.firm_name].filter(Boolean).join(' · ') || 'Tap to view ledger'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p className={`font-display font-bold text-[15px] tabular-nums ${due > 0 ? 'text-orange-700' : 'text-emerald-700'}`}>
                       ₹{due.toLocaleString('en-IN')}
                     </p>
@@ -413,17 +416,14 @@ export default function Customers() {
                       {due > 0 ? t('customers.outstanding') : t('customers.settled')}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/billing?customer_id=${customer.id}`);
-                    }}
-                    className="btn-solid px-2.5 py-1.5 text-[12px] hidden sm:inline-flex"
-                  >
-                    <Plus size={14} /> {t('customers.udharBtn')}
-                  </button>
-                </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/billing?customer_id=${customer.id}`)}
+                  className="btn-solid px-2.5 py-1.5 text-[12px] hidden sm:inline-flex shrink-0"
+                >
+                  <Plus size={14} /> {t('customers.udharBtn')}
+                </button>
               </div>
             );
           })}
@@ -519,6 +519,7 @@ export default function Customers() {
               <input
                 id="openingBalance"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 value={newCustomer.opening_balance}
@@ -564,6 +565,7 @@ export default function Customers() {
                 <input
                   id="customerCreditLimit"
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   value={newCustomer.credit_limit}

@@ -25,7 +25,11 @@ export default function Modal({ isOpen, onClose, title, children }) {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full max-w-md z-10 my-auto"
           >
-            <div className="bg-white rounded-lg shadow-elevated p-6 sm:p-7 border border-zinc-300 max-h-[90vh] overflow-y-auto">
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="bg-white rounded-lg shadow-elevated p-6 sm:p-7 border border-zinc-300 max-h-[90vh] overflow-y-auto overscroll-contain"
+            >
               <div className="flex justify-between items-center pb-4 mb-5 border-b border-zinc-200">
                 <h2 className="text-xl font-display font-bold text-zinc-900 tracking-tight">{title}</h2>
                 <button
