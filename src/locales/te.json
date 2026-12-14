@@ -62,7 +62,13 @@
     "step3": "ఇమెయిల్ రిమైండర్స్ పంపండి మరియు జమ నమోదు చేయండి",
     "overdueAlert": "{{count}} బిల్లుల గడువు దాటింది",
     "billLabel": "ఉధార్",
-    "paymentLabel": "జమ"
+    "paymentLabel": "జమ",
+    "todaysSummary": "నేటి సారాంశం",
+    "todaysUdhar": "నేడు ఇచ్చిన ఉధార్",
+    "todaysJama": "నేడు అందుకున్న జమ",
+    "hideBalances": "₹ దాచు",
+    "showBalances": "₹ చూపు",
+    "overdueAging": "గడువు దాటిన బాకీ"
   },
   "customers": {
     "title": "నా కస్టమర్లు",
@@ -175,7 +181,21 @@
     "paymentModePlaceholder": "ఉదా: బ్యాంక్ పేరు, UTR లేదా వివరాలు",
     "submitBtn": "చెల్లింపు నమోదు చేయండి",
     "successMsg": "చెల్లింపు విజయవంతంగా నమోదు చేయబడింది!",
-    "noCustomersWithDue": "బాకీ ఉన్న కస్టమర్లు ఎవరూ కనబడలేదు."
+    "noCustomersWithDue": "బాకీ ఉన్న కస్టమర్లు ఎవరూ కనబడలేదు.",
+    "paymentMethod": "చెల్లింపు విధానం",
+    "methodCash": "నగదు",
+    "methodUpi": "UPI",
+    "methodBank": "బ్యాంక్",
+    "methodCheque": "చెక్",
+    "chequeNumber": "చెక్ నంబర్",
+    "chequePlaceholder": "ఉదా: 482910",
+    "paymentRecordedTitle": "చెల్లింపు నమోదు చేయబడింది!",
+    "recordAnother": "మరొక చెల్లింపు నమోదు చేయండి",
+    "archived": "ఆర్కైవ్ చేసినవి",
+    "installTitle": "UdharPe యాప్ ఇన్‌స్టాల్ చేయండి",
+    "installSubtitle": "వేగవంతమైన యాక్సెస్ కోసం ఫోన్‌లో జోడించండి",
+    "installIos": "Share నొక్కి \"Add to Home Screen\" ఎంచుకోండి",
+    "installBtn": "ఇన్‌స్టాల్"
   },
   "settings": {
     "title": "సెట్టింగ్స్",

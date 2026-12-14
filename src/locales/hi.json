@@ -62,7 +62,13 @@
     "step3": "ईमेल रिमाइंडर भेजें और जमा दर्ज करें",
     "overdueAlert": "{{count}} बिल की समय-सीमा पार हो गई है",
     "billLabel": "उधार",
-    "paymentLabel": "जमा"
+    "paymentLabel": "जमा",
+    "todaysSummary": "आज का सारांश",
+    "todaysUdhar": "आज दिया गया उधार",
+    "todaysJama": "आज प्राप्त जमा",
+    "hideBalances": "₹ छिपाएँ",
+    "showBalances": "₹ दिखाएँ",
+    "overdueAging": "बकाया अवधि"
   },
   "customers": {
     "title": "मेरे ग्राहक",
@@ -175,7 +181,21 @@
     "paymentModePlaceholder": "जैसे: बैंक का नाम, UTR या विवरण",
     "submitBtn": "भुगतान दर्ज करें",
     "successMsg": "भुगतान सफलतापूर्वक दर्ज हो गया!",
-    "noCustomersWithDue": "बकाया राशि वाला कोई ग्राहक नहीं मिला।"
+    "noCustomersWithDue": "बकाया राशि वाला कोई ग्राहक नहीं मिला।",
+    "paymentMethod": "भुगतान का तरीका",
+    "methodCash": "नकद",
+    "methodUpi": "UPI",
+    "methodBank": "बैंक",
+    "methodCheque": "चेक",
+    "chequeNumber": "चेक नंबर",
+    "chequePlaceholder": "जैसे: 482910",
+    "paymentRecordedTitle": "भुगतान दर्ज हो गया!",
+    "recordAnother": "एक और भुगतान दर्ज करें",
+    "archived": "संग्रहीत",
+    "installTitle": "UdharPe ऐप इंस्टॉल करें",
+    "installSubtitle": "तेज़ एक-टैप उपयोग के लिए फ़ोन में जोड़ें",
+    "installIos": "Share दबाएँ और \"Add to Home Screen\" चुनें",
+    "installBtn": "इंस्टॉल करें"
   },
   "settings": {
     "title": "सेटिंग्स",

@@ -143,7 +143,7 @@ export default function Settlement() {
               <CheckCircle size={32} />
             </div>
             <div>
-              <h2 className="text-2xl font-display font-bold text-zinc-900">Payment Recorded!</h2>
+              <h2 className="text-2xl font-display font-bold text-zinc-900">{t('settlement.paymentRecordedTitle')}</h2>
               {recordedSummary && (
                 <p className="text-3xl font-display font-bold text-emerald-700 mt-2 tabular-nums">
                   ₹{recordedSummary.amount.toLocaleString('en-IN')}
@@ -180,7 +180,7 @@ export default function Settlement() {
                 }}
                 className="btn-solid px-4 py-2 text-[14px]"
               >
-                Record Another Payment
+                {t('settlement.recordAnother')}
               </button>
             </div>
           </motion.div>
@@ -327,14 +327,14 @@ export default function Settlement() {
             {/* Payment Method */}
             <div>
               <span className="block text-[13px] font-semibold text-zinc-800 mb-1.5">
-                Payment Method
+                {t('settlement.paymentMethod')}
               </span>
               <div className="flex flex-wrap gap-2">
                 {[
-                  { id: 'cash', label: 'Cash' },
-                  { id: 'upi', label: 'UPI' },
-                  { id: 'bank', label: 'Bank' },
-                  { id: 'cheque', label: 'Cheque' },
+                  { id: 'cash', label: t('settlement.methodCash') },
+                  { id: 'upi', label: t('settlement.methodUpi') },
+                  { id: 'bank', label: t('settlement.methodBank') },
+                  { id: 'cheque', label: t('settlement.methodCheque') },
                 ].map((m) => (
                   <button
                     key={m.id}
@@ -358,7 +358,7 @@ export default function Settlement() {
             {paymentMethod === 'cheque' && (
               <div>
                 <label htmlFor="settlementChequeNo" className="block text-[13px] font-semibold text-zinc-800 mb-1.5">
-                  Cheque Number *
+                  {t('settlement.chequeNumber')} *
                 </label>
                 <input
                   id="settlementChequeNo"
@@ -366,7 +366,7 @@ export default function Settlement() {
                   required
                   value={chequeNo}
                   onChange={(e) => setChequeNo(e.target.value)}
-                  placeholder="e.g. 482910"
+                  placeholder={t('settlement.chequePlaceholder')}
                   className="input-field font-mono"
                 />
               </div>

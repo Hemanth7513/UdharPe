@@ -62,7 +62,13 @@
     "step3": "Send email reminders & record Jama",
     "overdueAlert": "{{count}} overdue bills",
     "billLabel": "Udhar",
-    "paymentLabel": "Jama"
+    "paymentLabel": "Jama",
+    "todaysSummary": "Today's Summary",
+    "todaysUdhar": "Today's Udhar Given",
+    "todaysJama": "Today's Jama Received",
+    "hideBalances": "Hide ₹",
+    "showBalances": "Show ₹",
+    "overdueAging": "Overdue Aging"
   },
   "customers": {
     "title": "My Customers",
@@ -175,7 +181,21 @@
     "paymentModePlaceholder": "e.g. Bank name, UTR ref, or remarks",
     "submitBtn": "Record Payment",
     "successMsg": "Payment recorded successfully!",
-    "noCustomersWithDue": "No customers with pending balance found."
+    "noCustomersWithDue": "No customers with pending balance found.",
+    "paymentMethod": "Payment Method",
+    "methodCash": "Cash",
+    "methodUpi": "UPI",
+    "methodBank": "Bank",
+    "methodCheque": "Cheque",
+    "chequeNumber": "Cheque Number",
+    "chequePlaceholder": "e.g. 482910",
+    "paymentRecordedTitle": "Payment Recorded!",
+    "recordAnother": "Record Another Payment",
+    "archived": "Archived",
+    "installTitle": "Install UdharPe App",
+    "installSubtitle": "Add to your phone for faster one-tap access",
+    "installIos": "Tap Share and choose \"Add to Home Screen\"",
+    "installBtn": "Install"
   },
   "settings": {
     "title": "Settings",

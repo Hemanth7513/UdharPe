@@ -349,8 +349,8 @@ export default function Customers() {
           {[
             { id: 'all', label: t('ledger.filterAll') },
             { id: 'outstanding', label: t('customers.outstanding') },
-            { id: 'settled', label: 'Settled' },
-            { id: 'archived', label: 'Archived' },
+            { id: 'settled', label: t('customers.settled') },
+            { id: 'archived', label: t('settlement.archived') },
           ].map((chip) => (
             <button
               key={chip.id}
@@ -410,7 +410,7 @@ export default function Customers() {
                       ₹{due.toLocaleString('en-IN')}
                     </p>
                     <p className="text-[11px] font-medium text-zinc-500">
-                      {due > 0 ? t('customers.outstanding') : 'Settled'}
+                      {due > 0 ? t('customers.outstanding') : t('customers.settled')}
                     </p>
                   </div>
                   <button

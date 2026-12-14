@@ -62,7 +62,13 @@
     "step3": "மின்னஞ்சல் நினைவூட்டல் அனுப்பி வரவைப் பதியவும்",
     "overdueAlert": "{{count}} பில்கள் கெடு தாண்டியவை",
     "billLabel": "கடன்",
-    "paymentLabel": "வரவு"
+    "paymentLabel": "வரவு",
+    "todaysSummary": "இன்றைய சுருக்கம்",
+    "todaysUdhar": "இன்று கொடுத்த கடன்",
+    "todaysJama": "இன்று பெற்ற வரவு",
+    "hideBalances": "₹ மறை",
+    "showBalances": "₹ காட்டு",
+    "overdueAging": "நிலுவை காலம்"
   },
   "customers": {
     "title": "என் வாடிக்கையாளர்கள்",
@@ -175,7 +181,21 @@
     "paymentModePlaceholder": "எ.கா: வங்கி பெயர், UTR அல்லது குறிப்பு",
     "submitBtn": "வரவு பதிவிடு",
     "successMsg": "வரவு வெற்றிகரமாகப் பதிவு செய்யப்பட்டது!",
-    "noCustomersWithDue": "நிலுவைத் தொகை உள்ள வாடிக்கையாளர்கள் யாரும் இல்லை."
+    "noCustomersWithDue": "நிலுவைத் தொகை உள்ள வாடிக்கையாளர்கள் யாரும் இல்லை.",
+    "paymentMethod": "கட்டண முறை",
+    "methodCash": "ரொக்கம்",
+    "methodUpi": "UPI",
+    "methodBank": "வங்கி",
+    "methodCheque": "காசோலை",
+    "chequeNumber": "காசோலை எண்",
+    "chequePlaceholder": "எ.கா: 482910",
+    "paymentRecordedTitle": "வரவு பதிவு செய்யப்பட்டது!",
+    "recordAnother": "மற்றொரு வரவைப் பதியவும்",
+    "archived": "காப்பகப்படுத்தப்பட்டது",
+    "installTitle": "UdharPe செயலியை நிறுவுக",
+    "installSubtitle": "விரைவான அணுகலுக்கு உங்கள் மொபைலில் சேர்க்கவும்",
+    "installIos": "Share தட்டி \"Add to Home Screen\" தேர்ந்தெடுக்கவும்",
+    "installBtn": "நிறுவு"
   },
   "settings": {
     "title": "அமைப்புகள்",

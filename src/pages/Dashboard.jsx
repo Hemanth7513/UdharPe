@@ -143,7 +143,7 @@ export default function Dashboard() {
             className="btn-solid px-3 py-2.5 text-[13px]"
           >
             {hideBalances ? <Eye size={16} /> : <EyeOff size={16} />}
-            <span className="hidden sm:inline">{hideBalances ? 'Show ₹' : 'Hide ₹'}</span>
+            <span className="hidden sm:inline">{hideBalances ? t('dashboard.showBalances') : t('dashboard.hideBalances')}</span>
           </button>
           <button
             onClick={() => navigate('/billing')}
@@ -201,18 +201,18 @@ export default function Dashboard() {
           {/* Today's Closing Summary (Galla) */}
           <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm p-6 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <h2 className="text-base font-display font-bold text-zinc-900">Today&apos;s Summary</h2>
+              <h2 className="text-base font-display font-bold text-zinc-900">{t('dashboard.todaysSummary')}</h2>
               <span className="text-xs font-medium text-zinc-500">End-of-day closing (IST)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-lg bg-orange-50/50 border border-orange-200/70 p-4">
-                <p className="text-xs font-medium text-orange-900/80 mb-1">Today&apos;s Udhar Given</p>
+                <p className="text-xs font-medium text-orange-900/80 mb-1">{t('dashboard.todaysUdhar')}</p>
                 <p className="text-xl font-display font-bold text-orange-700 tabular-nums">
                   {hideBalances ? '₹•••••' : `₹${todaySummary.udhar.toLocaleString('en-IN')}`}
                 </p>
               </div>
               <div className="rounded-lg bg-emerald-50/60 border border-emerald-200/70 p-4">
-                <p className="text-xs font-medium text-emerald-800 mb-1">Today&apos;s Jama Received</p>
+                <p className="text-xs font-medium text-emerald-800 mb-1">{t('dashboard.todaysJama')}</p>
                 <p className="text-xl font-display font-bold text-emerald-700 tabular-nums">
                   {hideBalances ? '₹•••••' : `₹${todaySummary.received.toLocaleString('en-IN')}`}
                 </p>
@@ -237,7 +237,7 @@ export default function Dashboard() {
           {agingSummary && ['d1_7', 'd8_15', 'd16_30', 'd31_60', 'd61_plus'].some((k) => Number(agingSummary[k]?.amount || 0) > 0) && (
             <div className="bg-white border border-zinc-200/90 rounded-xl shadow-sm p-6 sm:p-7">
               <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="text-base font-display font-bold text-zinc-900">Overdue Aging</h2>
+                <h2 className="text-base font-display font-bold text-zinc-900">{t('dashboard.overdueAging')}</h2>
                 <button
                   type="button"
                   onClick={() => navigate('/customers')}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Download, Share, X } from 'lucide-react';
 
 function isStandaloneMode() {
@@ -19,6 +20,7 @@ function isIosSafari() {
 }
 
 export default function InstallAppBanner() {
+  const { t } = useTranslation();
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showIosTip, setShowIosTip] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
@@ -86,11 +88,11 @@ export default function InstallAppBanner() {
             {deferredPrompt ? <Download size={17} className="text-emerald-400" /> : <Share size={17} className="text-emerald-400" />}
           </div>
           <div className="min-w-0">
-            <p className="text-[13px] font-bold leading-tight">Install UdharPe App</p>
+            <p className="text-[13px] font-bold leading-tight">{t('settlement.installTitle')}</p>
             <p className="text-[12px] text-zinc-300 truncate mt-0.5">
               {deferredPrompt
-                ? 'Add to your phone for faster one-tap access'
-                : 'Tap Share and choose "Add to Home Screen"'}
+                ? t('settlement.installSubtitle')
+                : t('settlement.installIos')}
             </p>
           </div>
         </div>
@@ -101,7 +103,7 @@ export default function InstallAppBanner() {
               onClick={handleInstall}
               className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-semibold transition-colors"
             >
-              Install
+              {t('settlement.installBtn')}
             </button>
           )}
           <button
