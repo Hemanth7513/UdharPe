@@ -10,7 +10,7 @@ export default function AnimatedCurrency({ value = 0, prefix = '₹', className 
 
   useEffect(() => {
     const controls = animate(displayValue, numericTarget, {
-      duration: 0.55,
+      duration: 0.85,
       ease: [0.22, 1, 0.36, 1],
       onUpdate: (latest) => setDisplayValue(Math.round(latest)),
     });

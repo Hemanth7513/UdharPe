@@ -62,7 +62,7 @@ export const MotionCard = ({ children, className = '', delay = 0, onClick, hover
       initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.22, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.36, delay, ease: [0.22, 1, 0.36, 1] }}
       whileHover={hover && !shouldReduceMotion ? { y: -2 } : undefined}
       onClick={onClick}
       className={`neu-card ${className}`}
@@ -91,7 +91,7 @@ export const MotionButton = ({ children, className = '', variant = 'primary', on
   );
 };
 
-export const FadeInContainer = ({ children, className = '', stagger = 0.04 }) => {
+export const FadeInContainer = ({ children, className = '', stagger = 0.06 }) => {
   const shouldReduceMotion = useReducedMotion();
   return (
     <motion.div
@@ -120,7 +120,7 @@ export const FadeInItem = ({ children, className = '' }) => {
           ? undefined
           : {
               hidden: { opacity: 0, y: 8 },
-              visible: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] } }
+              visible: { opacity: 1, y: 0, transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] } }
             }
       }
       className={className}

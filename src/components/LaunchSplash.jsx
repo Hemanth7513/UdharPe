@@ -29,7 +29,7 @@ export default function LaunchSplash() {
 
     const timer = window.setTimeout(() => {
       setVisible(false);
-    }, 900);
+    }, 1750);
 
     return () => window.clearTimeout(timer);
   }, [visible]);
@@ -40,23 +40,23 @@ export default function LaunchSplash() {
         <motion.div
           key="launch-splash"
           initial={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] } }}
+          exit={{ opacity: 0, transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] } }}
           className="fixed inset-0 z-[100] bg-[#f4f4f5] flex flex-col items-center justify-center px-6 select-none pointer-events-none"
           aria-hidden="true"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.86 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
             className="shadow-sm rounded-[18px]"
           >
             <BrandMark size={68} />
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.18, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ delay: 0.32, duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
             className="mt-4 text-center"
           >
             <p className="font-display font-bold text-2xl tracking-tight text-zinc-900">
@@ -65,7 +65,7 @@ export default function LaunchSplash() {
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ delay: 0.34, duration: 0.28 }}
+              transition={{ delay: 0.56, duration: 0.42 }}
               className="text-[13px] font-medium text-emerald-700 mt-1"
             >
               Simple Credit &amp; Payment Ledger
@@ -76,7 +76,7 @@ export default function LaunchSplash() {
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
-              transition={{ delay: 0.2, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ delay: 0.3, duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ transformOrigin: 'left center' }}
               className="h-full w-full bg-zinc-900 rounded-full"
             />
