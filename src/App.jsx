@@ -9,6 +9,7 @@ import Auth from './pages/Auth';
 import AuthLayout from './components/AuthLayout';
 import AppLockGate from './components/AppLockGate';
 import OfflineScreen from './components/OfflineScreen';
+import LaunchSplash from './components/LaunchSplash';
 
 // Lazy loaded pages
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -73,6 +74,7 @@ function App() {
 
   return (
     <>
+      <LaunchSplash />
       <OfflineScreen />
       <Toaster position="top-center" toastOptions={{ className: 'font-bold' }} />
       <Suspense fallback={
