@@ -53,7 +53,10 @@ jobs:
 
     - name: Run Critical & High PostgreSQL Ledger Tests
       run: |
-        DB_URL="$(supabase status -o env | grep '^DB_URL=' | cut -d= -f2- | tr -d '"')"
+        DB_URL="$(supabase status -o env | grep -E '^(DB_URL|POSTGRES_URL)=' | head -n1 | cut -d= -f2- | tr -d '"' || true)"
+        if [ -z "$DB_URL" ]; then
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+        fi
         psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/critical_ledger_tests.sql
 
     - name: Stop local Supabase
