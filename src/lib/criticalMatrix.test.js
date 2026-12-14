@@ -182,6 +182,15 @@ describe('High Matrix: Dashboard Reconciliation, Reminder Recovery, Midnight IST
     expect(p1Sql).toMatch(/GRANT SELECT, INSERT, UPDATE ON public\.payment_promises TO authenticated/i);
     expect(p1Sql).toMatch(/CREATE OR REPLACE FUNCTION public\.get_overdue_aging_summary/i);
 
+    const hardeningSql = readRepoFile('supabase', 'migrations', '202612140200_integrity_indexes_repair_and_rate_limit.sql');
+    expect(hardeningSql).toMatch(/bills_remaining_bounds_chk/i);
+    expect(hardeningSql).toMatch(/ON DELETE RESTRICT/i);
+    expect(hardeningSql).toMatch(/CREATE OR REPLACE FUNCTION public\.repair_customer_outstanding/i);
+    expect(hardeningSql).toMatch(/merchant_feedback_rate_limit_trg/i);
+
+    const corsTs = readRepoFile('supabase', 'functions', '_shared', 'cors.ts');
+    expect(corsTs).toMatch(/CORS_ALLOWED_ORIGINS/);
+
     const withinLimit = evaluateCreditLimit(4000, 1000, 5000);
     expect(withinLimit.hasLimit).toBe(true);
     expect(withinLimit.exceeded).toBe(false);

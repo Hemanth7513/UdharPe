@@ -1,8 +1,15 @@
-const allowedOrigins = new Set([
+const defaultOrigins = [
   'https://udhar-pe.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
-]);
+];
+
+const extraOrigins = (Deno.env.get('CORS_ALLOWED_ORIGINS') ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const allowedOrigins = new Set([...defaultOrigins, ...extraOrigins]);
 
 /**
  * Returns CORS headers for a single validated Origin.

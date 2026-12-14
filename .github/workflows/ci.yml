@@ -35,3 +35,27 @@ jobs:
 
     - name: Run Production Build
       run: npm run build
+
+  db-integration-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Supabase CLI
+      uses: supabase/setup-cli@v1
+      with:
+        version: latest
+
+    - name: Start local Supabase (runs all migrations from scratch)
+      run: supabase start -x studio,realtime,storage,imgproxy,inbucket,pgmeta,edge-runtime,logflare,vector,supavisor
+
+    - name: Run Critical & High PostgreSQL Ledger Tests
+      run: |
+        DB_URL="$(supabase status -o env | grep '^DB_URL=' | cut -d= -f2- | tr -d '"')"
+        psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/critical_ledger_tests.sql
+
+    - name: Stop local Supabase
+      if: always()
+      run: supabase stop --no-backup
