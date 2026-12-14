@@ -4,11 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { isSuperAdminUser } from '../lib/admin';
-import { LayoutDashboard, Users, PlusCircle, ArrowDownRight, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Users, PlusCircle, ArrowDownRight, LogOut, Settings, ShieldAlert, ChevronDown, ShieldCheck, Search, Sparkles, Download } from 'lucide-react';
 import CommandPalette from './CommandPalette';
 import BrandMark from './BrandMark';
 import LanguageSelector from './LanguageSelector';
-import InstallAppBanner from './InstallAppBanner';
 
 export default function AuthLayout() {
   const navigate = useNavigate();
@@ -18,7 +17,22 @@ export default function AuthLayout() {
   const [currentUser, setCurrentUser] = useState(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onInstalled = () => setDeferredInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
@@ -223,6 +237,20 @@ export default function AuthLayout() {
                         <Settings size={15} className="text-zinc-500" /> {t('nav.settings')}
                       </button>
 
+                      {deferredInstallPrompt && (
+                        <button
+                          onClick={async () => {
+                            setIsProfileMenuOpen(false);
+                            deferredInstallPrompt.prompt();
+                            await deferredInstallPrompt.userChoice;
+                            setDeferredInstallPrompt(null);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[14px] font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 transition-colors duration-150 text-left"
+                        >
+                          <Download size={15} className="text-zinc-500" /> {t('settlement.installBtn')}
+                        </button>
+                      )}
+
                       {isAdmin ? (
                         <button
                           onClick={() => {
@@ -282,8 +310,6 @@ export default function AuthLayout() {
           })}
         </div>
       </div>
-
-      <InstallAppBanner />
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-7xl mx-auto pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12 pt-5 sm:pt-6">
