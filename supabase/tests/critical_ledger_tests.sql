@@ -40,11 +40,11 @@ BEGIN
     (v_owner_b, 'owner_b_test@udharpe.local', 'hash', now(), '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(), 'authenticated', 'authenticated')
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.profiles (id, email, firm_name, phone)
+  INSERT INTO public.profiles (id, firm_name, owner_name)
   VALUES
-    (v_owner_a, 'owner_a_test@udharpe.local', 'Owner A Kirana', '9000000001'),
-    (v_staff_a, 'staff_a_test@udharpe.local', 'Staff A', '9000000002'),
-    (v_owner_b, 'owner_b_test@udharpe.local', 'Owner B Traders', '9000000003')
+    (v_owner_a, 'Owner A Kirana', 'Owner A'),
+    (v_staff_a, 'Staff A', 'Staff A'),
+    (v_owner_b, 'Owner B Traders', 'Owner B')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.staff_roles (business_id, user_id, role)
